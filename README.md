@@ -33,3 +33,21 @@
 - Host can choose a 10, 15, 20, 30, 45, or 60 second timer for each question.
 - The server reveals the correct answer automatically when the timer expires; the host can reveal earlier.
 - Host can choose a random unused question from the entire question bank.
+
+## Power-ups (new)
+Each player can use each power-up once per room/game:
+- **50/50** removes two incorrect choices for that player only.
+- **Double Points** doubles the points earned on the current question only.
+- **Shield** blocks the next Steal Points attempt against that player.
+- **Steal Points** transfers 10 points from the current highest-scoring eligible opponent; a Shield blocks it.
+Power-up use and score changes are validated by the server.
+
+
+## Version 2.3.0
+
+- Added a live leaderboard to the player screen so every player can see all opponents' scores while playing.
+- Leaderboard updates from the server's existing room state broadcasts after joins, answers, score awards, and Steal Points actions.
+- Highlights the current player and displays shared rank positions when scores are tied.
+- Preserves the host leaderboard, question board, random question selection, custom questions, timer, and existing power-ups.
+
+Run with `npm install` then `npm start`; open `http://localhost:3000`.

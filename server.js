@@ -15,7 +15,7 @@ const sampleQuestions = require("./questionBank");
 function code(){ return crypto.randomBytes(3).toString("hex").toUpperCase(); }
 function pub(room){
   return {
-    code:room.code, players:[...room.players.values()].map(p=>({id:p.id,name:p.name,avatar:p.avatar||"🎮",score:p.score,online:p.online})),
+    code:room.code, players:[...room.players.values()].map(p=>({id:p.id,name:p.name,avatar:p.avatar||"🎮",score:p.score,online:p.online,powerupsUsed:[...(p.powerupsUsed||[])],shield:!!p.shield})),
     questions:room.questions.map((q,i)=>({id:i,category:q.category,points:q.points,question:q.q,answers:q.a})),
     current:room.current, phase:room.phase, used:[...room.used], timerDuration:room.timerDuration, questionEndsAt:room.questionEndsAt,
     submitted: room.current===null ? 0 : [...room.players.values()].filter(p=>p.answers.has(room.current)).length,
@@ -48,7 +48,7 @@ io.on("connection", socket=>{
     if(!clean) return socket.emit("error:message","შეიყვანე შენი სახელი.");
     const id=crypto.randomBytes(6).toString("hex");
     const safeAvatar=typeof avatar === "string" && avatar.startsWith("data:image/") && avatar.length < 700000 ? avatar : "🎮";
-    const player={id,name:clean,avatar:safeAvatar,score:0,answers:new Map(),online:true,socketId:socket.id};
+    const player={id,name:clean,avatar:safeAvatar,score:0,answers:new Map(),online:true,socketId:socket.id,powerupsUsed:new Set(),doubleQuestion:null,shield:false};
     room.players.set(id,player); socket.join(room.code); socket.data.room=room.code; socket.data.role="player"; socket.data.playerId=id;
     socket.emit("player:joined",{id,room:pub(room)}); emitRoom(room);
     if(room.current!==null) socket.emit("question:show", {question:room.questions[room.current], index:room.current, endsAt:room.questionEndsAt, duration:room.timerDuration});
@@ -65,6 +65,38 @@ io.on("connection", socket=>{
     if(!available.length){socket.emit("error:message","ყველა კითხვა უკვე გამოყენებულია.");return;}
     const idx=available[crypto.randomInt(available.length)];
     startQuestion(room,idx,timeLimit);
+  });
+  socket.on("player:powerup", ({type})=>{
+    const room=rooms.get(socket.data.room), p=room?.players.get(socket.data.playerId);
+    if(!room||!p||!p.online||!['half','double','shield','steal'].includes(type)||p.powerupsUsed.has(type)) return;
+    if(type==='half'||type==='double'){
+      if(room.phase!=="question"||room.current===null||p.answers.has(room.current)) return;
+      const q=room.questions[room.current];
+      if(type==='half'){
+        const wrong=q.a.map((_,i)=>i).filter(i=>i!==q.correct);
+        for(let i=wrong.length-1;i>0;i--){const j=crypto.randomInt(i+1);[wrong[i],wrong[j]]=[wrong[j],wrong[i]];}
+        p.powerupsUsed.add(type);
+        socket.emit("powerup:half",{eliminated:wrong.slice(0,Math.floor(q.a.length/2))});
+      }else{
+        p.powerupsUsed.add(type); p.doubleQuestion=room.current;
+        socket.emit("powerup:activated",{type,message:"Double Points გააქტიურდა ამ კითხვაზე!"});
+      }
+      emitRoom(room); return;
+    }
+    if(type==='shield'){
+      p.powerupsUsed.add(type); p.shield=true;
+      socket.emit("powerup:activated",{type,message:"Shield გააქტიურდა — დაცული ხარ ქულების მოპარვისგან!"});
+      emitRoom(room); return;
+    }
+    if(type==='steal'){
+      if(room.phase==='question' && p.answers.has(room.current)) return;
+      const target=[...room.players.values()].filter(x=>x.id!==p.id&&x.score>=10).sort((a,b)=>b.score-a.score)[0];
+      p.powerupsUsed.add(type);
+      if(!target){socket.emit("powerup:result",{ok:false,message:"მოსაპარი 10 ქულა ჯერ არავის აქვს."});emitRoom(room);return;}
+      if(target.shield){target.shield=false;socket.emit("powerup:result",{ok:false,message:"მოთამაშის Shield-მა შენი მოპარვა დაბლოკა!"});io.to(target.socketId).emit("powerup:blocked",{message:"Shield-მა 10 ქულის მოპარვისგან დაგიცვა!"});}
+      else{target.score-=10;p.score+=10;socket.emit("powerup:result",{ok:true,message:`10 ქულა მოიპარე მოთამაშისგან: ${target.name}!`});io.to(target.socketId).emit("powerup:blocked",{message:`${p.name}-მა 10 ქულა მოგპარა.`});}
+      emitRoom(room);
+    }
   });
   socket.on("player:answer", ({answer})=>{
     const room=rooms.get(socket.data.room), p=room?.players.get(socket.data.playerId);
@@ -124,9 +156,11 @@ function reveal(room){
   for(const p of room.players.values()){
     const answer=p.answers.get(room.current);
     const correct=answer===q.correct;
-    const earned=correct?q.points:0;
+    const doubled=correct&&p.doubleQuestion===room.current;
+    const earned=correct?q.points*(doubled?2:1):0;
     p.score+=earned;
-    results.push({id:p.id,name:p.name,answer:answer??null,correct,earned,score:p.score});
+    p.doubleQuestion=null;
+    results.push({id:p.id,name:p.name,answer:answer??null,correct,earned,score:p.score,doubled});
   }
   room.phase="revealed"; room.lastResults=results.sort((a,b)=>b.score-a.score);
   io.to(room.code).emit("question:result",{correct:q.correct,correctText:q.a[q.correct],points:q.points,results:room.lastResults});

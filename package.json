@@ -1,8 +1,13 @@
 {
   "name": "quiz-arena",
-  "version": "1.0.0",
+  "version": "2.3.0",
   "private": true,
   "description": "Georgian multiplayer trivia game with a private host dashboard",
-  "scripts": {"start": "node server.js"},
-  "dependencies": {"express": "^4.21.2", "socket.io": "^4.8.1"}
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "socket.io": "^4.8.1"
+  }
 }
