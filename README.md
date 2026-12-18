@@ -26,3 +26,10 @@
 - ატვირთული პროფილის ფოტო 500 KB-მდე უნდა იყოს.
 - Render Free სერვისი უმოქმედობისას შეიძლება დაიძინოს.
 - საჯარო გაშვებამდე სასურველია მონაცემთა ბაზა, ხელახლა დაკავშირების მექანიზმი, rate limiting და მოდერაცია.
+
+
+## New features
+- 168 questions across 28 categories, including 28 extra challenging questions available through random selection.
+- Host can choose a 10, 15, 20, 30, 45, or 60 second timer for each question.
+- The server reveals the correct answer automatically when the timer expires; the host can reveal earlier.
+- Host can choose a random unused question from the entire question bank.

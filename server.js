@@ -17,7 +17,7 @@ function pub(room){
   return {
     code:room.code, players:[...room.players.values()].map(p=>({id:p.id,name:p.name,avatar:p.avatar||"🎮",score:p.score,online:p.online})),
     questions:room.questions.map((q,i)=>({id:i,category:q.category,points:q.points,question:q.q,answers:q.a})),
-    current:room.current, phase:room.phase, used:[...room.used],
+    current:room.current, phase:room.phase, used:[...room.used], timerDuration:room.timerDuration, questionEndsAt:room.questionEndsAt,
     submitted: room.current===null ? 0 : [...room.players.values()].filter(p=>p.answers.has(room.current)).length,
     total: room.players.size,
     results: room.phase==="revealed" ? room.lastResults : null
@@ -30,7 +30,7 @@ io.on("connection", socket=>{
     let c=code(); while(rooms.has(c)) c=code();
     const room={code:c,host:socket.id,hostKey:crypto.randomBytes(18).toString("hex"),
       hostName:name||"წამყვანი",players:new Map(),questions:sampleQuestions.map(q=>({...q})),
-      current:null,phase:"lobby",lastResults:null,used:new Set()};
+      current:null,phase:"lobby",lastResults:null,used:new Set(),timerDuration:20,questionEndsAt:null,timer:null};
     rooms.set(c,room); socket.join(c); socket.data.room=c; socket.data.role="host";
     socket.emit("host:created",{code:c,hostKey:room.hostKey,room:pub(room)});
   });
@@ -51,18 +51,20 @@ io.on("connection", socket=>{
     const player={id,name:clean,avatar:safeAvatar,score:0,answers:new Map(),online:true,socketId:socket.id};
     room.players.set(id,player); socket.join(room.code); socket.data.room=room.code; socket.data.role="player"; socket.data.playerId=id;
     socket.emit("player:joined",{id,room:pub(room)}); emitRoom(room);
-    if(room.current!==null) socket.emit("question:show", {question:room.questions[room.current], index:room.current});
+    if(room.current!==null) socket.emit("question:show", {question:room.questions[room.current], index:room.current, endsAt:room.questionEndsAt, duration:room.timerDuration});
   });
-  socket.on("host:start", ({questionId})=>{
+  socket.on("host:start", ({questionId,timeLimit})=>{
     const room=rooms.get(socket.data.room);
     if(!room || socket.data.role!=="host" || room.host!==socket.id) return;
-    if(room.phase==="question") return;
-    const idx=Number(questionId);
-    if(!Number.isInteger(idx)||!room.questions[idx]||room.used.has(idx)) return;
-    room.current=idx; room.phase="question"; room.lastResults=null; room.used.add(idx);
-    for(const p of room.players.values()) p.answers.delete(idx);
-    io.to(room.code).emit("question:show",{question:{category:room.questions[idx].category,points:room.questions[idx].points,q:room.questions[idx].q,a:room.questions[idx].a},index:idx});
-    emitRoom(room);
+    startQuestion(room, Number(questionId), timeLimit);
+  });
+  socket.on("host:random", ({timeLimit}={})=>{
+    const room=rooms.get(socket.data.room);
+    if(!room || socket.data.role!=="host" || room.host!==socket.id || room.phase==="question") return;
+    const available=room.questions.map((q,i)=>i).filter(i=>!room.used.has(i));
+    if(!available.length){socket.emit("error:message","ყველა კითხვა უკვე გამოყენებულია.");return;}
+    const idx=available[crypto.randomInt(available.length)];
+    startQuestion(room,idx,timeLimit);
   });
   socket.on("player:answer", ({answer})=>{
     const room=rooms.get(socket.data.room), p=room?.players.get(socket.data.playerId);
@@ -82,6 +84,8 @@ io.on("connection", socket=>{
   socket.on("host:next",()=>{
     const room=rooms.get(socket.data.room);
     if(!room||socket.data.role!=="host"||room.host!==socket.id) return;
+    if(room.timer) clearTimeout(room.timer);
+    room.timer=null; room.questionEndsAt=null;
     room.current=null; room.phase="lobby"; room.lastResults=null; emitRoom(room);
     io.to(room.code).emit("question:hide");
   });
@@ -101,8 +105,21 @@ io.on("connection", socket=>{
     }
   });
 });
+function startQuestion(room,idx,timeLimit){
+  if(room.phase==="question" || !Number.isInteger(idx) || !room.questions[idx] || room.used.has(idx)) return;
+  const seconds=[10,15,20,30,45,60].includes(Number(timeLimit))?Number(timeLimit):20;
+  room.current=idx; room.phase="question"; room.lastResults=null; room.used.add(idx);
+  room.timerDuration=seconds; room.questionEndsAt=Date.now()+seconds*1000;
+  for(const p of room.players.values()) p.answers.delete(idx);
+  io.to(room.code).emit("question:show",{question:{category:room.questions[idx].category,points:room.questions[idx].points,q:room.questions[idx].q,a:room.questions[idx].a},index:idx,endsAt:room.questionEndsAt,duration:seconds});
+  emitRoom(room);
+  if(room.timer) clearTimeout(room.timer);
+  room.timer=setTimeout(()=>reveal(room),seconds*1000);
+}
 function reveal(room){
   if(room.phase!=="question"||room.current===null)return;
+  if(room.timer) clearTimeout(room.timer);
+  room.timer=null; room.questionEndsAt=null;
   const q=room.questions[room.current], results=[];
   for(const p of room.players.values()){
     const answer=p.answers.get(room.current);
