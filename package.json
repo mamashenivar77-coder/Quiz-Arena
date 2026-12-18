@@ -1,6 +1,6 @@
 {
   "name": "quiz-arena",
-  "version": "2.9.0",
+  "version": "2.9.1",
   "private": true,
   "description": "Georgian multiplayer trivia game with a home profile and shop, point-value topic preview, full host controls and persistent rewards",
   "scripts": {

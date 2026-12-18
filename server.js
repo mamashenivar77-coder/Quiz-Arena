@@ -42,6 +42,7 @@ function getPlayerAccount(playerKey) {
   return account;
 }
 const sampleQuestions = require("./questionBank");
+const ALLOWED_AVATARS = new Set(["🦊","🐼","🦁","🐯","🐸","🐵","🐺","🐻","🐨","🐲","🦄","🤖","👑","🥷","🧙","🦸","🧛","🧟","⚽","🏀","🔥","🌟","🐙","🦖"]);
 const SHOP_ITEMS = {
   half: { price: 30, name: "50/50" },
   double: { price: 50, name: "Double Points" },
@@ -95,7 +96,7 @@ io.on("connection", socket=>{
     if (safeKey.length < 20) return socket.emit("error:message", "პროფილის იდენტიფიკატორი ვერ დადასტურდა. განაახლე გვერდი და სცადე თავიდან.");
     if(room.kickedKeys?.has(safeKey)) return socket.emit("error:message","წამყვანმა ამ თამაშიდან გაგაძევა.");
     const id=crypto.randomBytes(6).toString("hex");
-    const safeAvatar=typeof avatar === "string" && avatar.startsWith("data:image/") && avatar.length < 700000 ? avatar : "🎮";
+    const safeAvatar=typeof avatar === "string" && avatar.startsWith("data:image/") && avatar.length < 700000 ? avatar : (ALLOWED_AVATARS.has(avatar) ? avatar : "🦊");
     const account=getPlayerAccount(safeKey);
     const today=new Date().toISOString().slice(0,10);
     let dailyReward=null; if(account.lastDaily!==today){account.coins+=25;account.lastDaily=today;dailyReward=25;savePlayerAccounts();}
@@ -225,8 +226,14 @@ io.on("connection", socket=>{
 function pickCategories(bank){const all=[...new Set(bank.map(q=>q.category))];for(let i=all.length-1;i>0;i--){const j=crypto.randomInt(i+1);[all[i],all[j]]=[all[j],all[i]];}return all.slice(0,10);}
 function isHost(room,socket){return !!room&&socket.data.role==="host"&&room.host===socket.id;}
 function clearRoomTimers(room){if(room.timer)clearTimeout(room.timer);if(room.announcementTimer)clearTimeout(room.announcementTimer);room.timer=room.announcementTimer=null;}
+function shuffleQuestionAnswers(question){
+  const options=question.a.map((text,index)=>({text,isCorrect:index===question.correct}));
+  for(let i=options.length-1;i>0;i--){const j=crypto.randomInt(i+1);[options[i],options[j]]=[options[j],options[i]];}
+  return {...question,a:options.map(x=>x.text),correct:options.findIndex(x=>x.isCorrect)};
+}
 function startQuestion(room,idx,timeLimit){
   if(!["lobby","revealed"].includes(room.phase)||room.paused||!Number.isInteger(idx)||!room.questions[idx]||room.used.has(idx)||!room.matchCategories.includes(room.questions[idx].category))return;
+  room.questions[idx]=shuffleQuestionAnswers(room.questions[idx]);
   const seconds=[10,15,20,30,45,60].includes(Number(timeLimit))?Number(timeLimit):20;
   clearRoomTimers(room);room.current=idx;room.phase="announcing";room.lastResults=null;room.used.add(idx);room.timerDuration=seconds;room.questionEndsAt=null;room.announcementEndsAt=Date.now()+5000;room.mystery=crypto.randomInt(100)<20;
   for(const p of room.players.values()){p.answers.delete(idx);p.powerupsUsed.clear();}

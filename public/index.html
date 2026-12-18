@@ -5,7 +5,7 @@
   <meta name="theme-color" content="#090e1d"><title>QUIZ ARENA — Multiplayer Trivia</title>
   <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800;900&family=Noto+Sans+Georgian:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=2.9.0">
+  <link rel="stylesheet" href="/style.css?v=2.9.1">
 </head>
 <body>
 <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
@@ -24,7 +24,7 @@
     <div class="panel home-profile-panel"><div class="section-kicker">PLAYER PROFILE</div><h3>👤 შენი პროფილი</h3><p class="muted">პროფილის შეცვლა შეგიძლია თამაშში შესვლის გარეშეც.</p>
       <div class="profile-preview"><div id="avatarPreview" class="avatar-preview">🎮</div><div><b id="profilePreviewName">მოთამაშე</b><small>შენი სათამაშო პროფილი</small></div></div>
       <label for="playerName">მოთამაშის სახელი</label><input id="playerName" placeholder="მაგ. თემო" maxlength="24">
-      <label for="avatarChoice">აირჩიე ავატარი</label><select id="avatarChoice"><option>🎮</option><option>🦊</option><option>🐼</option><option>🦁</option><option>🐯</option><option>🐸</option><option>🐉</option><option>🦄</option><option>🤖</option><option>👑</option><option>⚽</option><option>🔥</option></select>
+      <label>აირჩიე შენი ავატარი</label><input type="hidden" id="avatarChoice" value="🦊"><div class="avatar-grid" id="avatarChoices"><button type="button" class="avatar-option selected" data-avatar="🦊" aria-label="მელა">🦊</button><button type="button" class="avatar-option" data-avatar="🐼" aria-label="პანდა">🐼</button><button type="button" class="avatar-option" data-avatar="🦁" aria-label="ლომი">🦁</button><button type="button" class="avatar-option" data-avatar="🐯" aria-label="ვეფხვი">🐯</button><button type="button" class="avatar-option" data-avatar="🐸" aria-label="ბაყაყი">🐸</button><button type="button" class="avatar-option" data-avatar="🐵" aria-label="მაიმუნი">🐵</button><button type="button" class="avatar-option" data-avatar="🐺" aria-label="მგელი">🐺</button><button type="button" class="avatar-option" data-avatar="🐻" aria-label="დათვი">🐻</button><button type="button" class="avatar-option" data-avatar="🐨" aria-label="კოალა">🐨</button><button type="button" class="avatar-option" data-avatar="🐲" aria-label="დრაკონი">🐲</button><button type="button" class="avatar-option" data-avatar="🦄" aria-label="ერთრქა">🦄</button><button type="button" class="avatar-option" data-avatar="🤖" aria-label="რობოტი">🤖</button><button type="button" class="avatar-option" data-avatar="👑" aria-label="მეფე">👑</button><button type="button" class="avatar-option" data-avatar="🥷" aria-label="ნინძა">🥷</button><button type="button" class="avatar-option" data-avatar="🧙" aria-label="ჯადოქარი">🧙</button><button type="button" class="avatar-option" data-avatar="🦸" aria-label="სუპერგმირი">🦸</button><button type="button" class="avatar-option" data-avatar="🧛" aria-label="ვამპირი">🧛</button><button type="button" class="avatar-option" data-avatar="🧟" aria-label="ზომბი">🧟</button><button type="button" class="avatar-option" data-avatar="⚽" aria-label="ფეხბურთი">⚽</button><button type="button" class="avatar-option" data-avatar="🏀" aria-label="კალათბურთი">🏀</button><button type="button" class="avatar-option" data-avatar="🔥" aria-label="ცეცხლი">🔥</button><button type="button" class="avatar-option" data-avatar="🌟" aria-label="ვარსკვლავი">🌟</button><button type="button" class="avatar-option" data-avatar="🐙" aria-label="რვაფეხა">🐙</button><button type="button" class="avatar-option" data-avatar="🦖" aria-label="დინოზავრი">🦖</button></div>
       <label for="avatarFile">ან ატვირთე შენი ფოტო (არასავალდებულო)</label><input id="avatarFile" type="file" accept="image/*">
       <button class="primary full" id="saveHomeProfile">პროფილის შენახვა ✓</button>
     </div>
@@ -63,5 +63,5 @@
   </section>
   <div id="topicOverlay" class="topic-overlay hidden"><div class="topic-card"><div class="section-kicker">NEXT CATEGORY</div><div class="topic-count" id="topicCount">5</div><h2 id="topicName">თემა</h2><div class="topic-points" id="topicPoints">10 ქულა</div><p id="topicMystery"></p></div></div><div id="ceremonyOverlay" class="ceremony-overlay hidden"><div class="ceremony-card"><div class="section-kicker">MATCH COMPLETE</div><div class="ceremony-cup">🏆</div><h2>გამარჯვებულები</h2><div id="ceremonyResults"></div><button class="primary" id="ceremonyClose">დახურვა</button></div></div><div id="toast" class="toast hidden"></div><footer class="site-footer">QUIZ ARENA <span>•</span> PLAY SMART. PLAY TOGETHER.</footer>
 </main>
-<script src="/socket.io/socket.io.js"></script><script src="/app.js?v=2.9.0"></script>
+<script src="/socket.io/socket.io.js"></script><script src="/app.js?v=2.9.1"></script>
 </body></html>

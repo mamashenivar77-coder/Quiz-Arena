@@ -107,3 +107,8 @@ Run with `npm install` then `npm start`; open `http://localhost:3000`.
 - პროფილის მართვა და Shop ხელმისაწვდომია მთავარ გვერდზე, ოთახში შესვლის გარეშე.
 - Shop-ის შეძენები სერვერზე მოწმდება და ანგარიშის მონეტები/ინვენტარი ინახება. თამაშის დროს არსებული Shop-იც შენარჩუნებულია.
 - კითხვის 5-წამიანი თემის გამოცხადების ეკრანზე ჩანს თემასთან ერთად მისი ქულაც.
+
+
+### v2.9.1 bug fixes
+- Answer choices are shuffled server-side for every question start, while the correct-answer marker moves with the correct text.
+- Profile avatar selection is now a visible grid of 24 distinct emoji avatars instead of a dropdown.
