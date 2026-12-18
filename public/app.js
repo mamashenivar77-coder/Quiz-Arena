@@ -1,39 +1,39 @@
 const socket=io();
 const $=id=>document.getElementById(id);
-let role=null, room=null, hostKey=null, playerId=null, questions=[], current=null, answered=false;
+let role=null,room=null,hostKey=null,playerId=null,questions=[],current=null,answered=false,profilePhoto=null;
+const PROFILE_KEY="qa_profile_v2";
 function show(id){["home","hostSetup","playerSetup","game"].forEach(x=>$(x).classList.toggle("hidden",x!==id))}
-function toast(msg){$("toast").textContent=msg;$("toast").classList.remove("hidden");setTimeout(()=>$("toast").classList.add("hidden"),2600)}
-$("hostBtn").onclick=()=>show("hostSetup"); $("playerBtn").onclick=()=>show("playerSetup");
+function toast(msg){$("toast").textContent=msg;$("toast").classList.remove("hidden");setTimeout(()=>$ ("toast").classList.add("hidden"),2600)}
+function avatarMarkup(value){if(typeof value==="string"&&value.startsWith("data:image/"))return `<span class="player-avatar" style="background-image:url('${value}')"></span>`;return `<span class="player-avatar">${esc(value||"🎮")}</span>`}
+function getProfile(){try{return JSON.parse(localStorage.getItem(PROFILE_KEY)||"{}")}catch{return {}}}
+function saveProfile(){const p={name:$("playerName").value.trim(),avatar:profilePhoto||$("avatarChoice").value};localStorage.setItem(PROFILE_KEY,JSON.stringify(p));return p}
+function updateProfilePreview(){const name=$("playerName").value.trim()||"მოთამაშე";$ ("profilePreviewName").textContent=name;const preview=$("avatarPreview");if(profilePhoto){preview.textContent="";preview.style.backgroundImage=`url('${profilePhoto}')`}else{preview.style.backgroundImage="";preview.textContent=$("avatarChoice").value}}
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function setHostResume(){if(!room||!hostKey)return;localStorage.setItem("qa_host_"+room,hostKey);localStorage.setItem("qa_last_host",room)}
+$("hostBtn").onclick=()=>show("hostSetup");$("playerBtn").onclick=()=>show("playerSetup");
 document.querySelectorAll("[data-back]").forEach(b=>b.onclick=()=>show("home"));
+const saved=getProfile();if(saved.name)$("playerName").value=saved.name;if(saved.avatar){if(saved.avatar.startsWith?.("data:image/"))profilePhoto=saved.avatar;else $("avatarChoice").value=saved.avatar}updateProfilePreview();
+$("playerName").addEventListener("input",updateProfilePreview);$("avatarChoice").onchange=()=>{profilePhoto=null;$("avatarFile").value="";updateProfilePreview()};
+$("avatarFile").onchange=()=>{const f=$("avatarFile").files[0];if(!f)return;if(!f.type.startsWith("image/")){toast("აირჩიე სურათის ფაილი.");return}if(f.size>500000){toast("ფოტო 500 KB-ზე ნაკლები უნდა იყოს.");$("avatarFile").value="";return}const reader=new FileReader();reader.onload=()=>{profilePhoto=reader.result;updateProfilePreview()};reader.readAsDataURL(f)};
 $("createRoom").onclick=()=>{role="host";socket.emit("host:create",{name:$("hostName").value.trim()})};
-$("joinRoom").onclick=()=>{role="player";socket.emit("player:join",{code:$("roomCode").value.trim(),name:$("playerName").value.trim()})};
-socket.on("host:created",d=>{room=d.code;hostKey=d.hostKey;localStorage.setItem("qa_host_"+room,hostKey);enterGame(d.room)});
-socket.on("host:resumed",d=>enterGame(d.room));
+$("joinRoom").onclick=()=>{role="player";const p=saveProfile();socket.emit("player:join",{code:$("roomCode").value.trim().toUpperCase(),name:p.name,avatar:p.avatar})};
+$("copyCode").onclick=async()=>{try{await navigator.clipboard.writeText(room);toast("ოთახის კოდი დაკოპირდა!")}catch{toast("კოდი: "+room)}};
+socket.on("host:created",d=>{room=d.code;hostKey=d.hostKey;setHostResume();enterGame(d.room)});
+socket.on("host:resumed",d=>{role="host";enterGame(d.room)});
 socket.on("player:joined",d=>{playerId=d.id;enterGame(d.room)});
-function enterGame(data){room=data.code;questions=data.questions;show("game");$("roomCodeView").textContent=room;$("roomTitle").textContent="ოთახი "+room;$("roleLabel").textContent=role==="host"?"წამყვანის პანელი":"მოთამაშის სივრცე";$("hostView").classList.toggle("hidden",role!=="host");$("playerView").classList.toggle("hidden",role!=="player");if(role==="player")$("playerGreeting").textContent="მოგესალმები, "+$("playerName").value+"!";render(data)}
+function enterGame(data){room=data.code;questions=data.questions;show("game");$("roomCodeView").textContent=room;$("roomTitle").textContent="ოთახი "+room;$("roleLabel").textContent=role==="host"?"HOST CONTROL PANEL":"PLAYER ARENA";$("hostView").classList.toggle("hidden",role!=="host");$("playerView").classList.toggle("hidden",role!=="player");if(role==="player")$("playerGreeting").textContent="მოგესალმები, "+(getProfile().name||$("playerName").value)+"!";render(data)}
 socket.on("room:update",data=>{questions=data.questions;render(data)});
-function render(data){if(role==="host"){let list=[...data.players].sort((a,b)=>b.score-a.score);$("playerCount").textContent=list.length+" მოთამაშე";$("leaderboard").innerHTML=list.length?list.map((p,i)=>`<div class="playerrow"><span>${i+1}. ${esc(p.name)} ${p.online?"":"(გასულია)"}</span><b class="score">${p.score} ქულა</b></div>`).join(""):"<p class='muted'>მოთამაშეები ჯერ არ შემოსულან.</p>";renderBoard(data);if(data.current!==null&&data.phase==="question"){$("hostQuestion").textContent="მიმდინარე კითხვა: "+questions[data.current]?.question+" · პასუხები: "+data.submitted+"/"+data.total;$("revealBtn").classList.remove("hidden");$("nextBtn").classList.add("hidden")}else if(data.phase==="revealed"){$("revealBtn").classList.add("hidden");$("nextBtn").classList.remove("hidden")}else{$("hostQuestion").textContent="აირჩიე კითხვა დაფიდან.";$("revealBtn").classList.add("hidden");$("nextBtn").classList.add("hidden")}}else{let me=data.players.find(p=>p.id===playerId);if(me)$("myScore").textContent=me.score+" ქულა"}}
-function renderBoard(data){
-  const categories=[...new Set(questions.map(q=>q.category))];
-  const used=new Set(data.used||[]);
-  const levels=[10,20,30,40,50];
-  $("board").innerHTML=categories.map(category=>{
-    const cells=levels.map(points=>{
-      const idx=questions.findIndex(q=>q.category===category&&q.points===points);
-      if(idx<0) return `<button class="tile empty" disabled>—</button>`;
-      const done=used.has(idx);
-      return `<button class="tile ${done?"used":""}" data-q="${idx}" ${done||data.phase==="question"?"disabled":""}>${points}</button>`;
-    }).join("");
-    return `<div class="category-column"><div class="category-title">${esc(category)}</div><div class="category-levels">${cells}</div></div>`;
-  }).join("");
-  $("board").querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>socket.emit("host:start",{questionId:Number(b.dataset.q)}));
-}
+function render(data){if(role==="host"){const list=[...data.players].sort((a,b)=>b.score-a.score);$("playerCount").textContent=list.length+" მოთამაშე";$("leaderboard").innerHTML=list.length?list.map((p,i)=>`<div class="playerrow"><div class="player-ident"><b class="score">${i+1}.</b>${avatarMarkup(p.avatar)}<span class="player-name">${esc(p.name)} <small class="${p.online?"player-online":"player-offline"}">${p.online?"● ონლაინ":"○ გასულია"}</small></span></div><b class="score">${p.score} ქულა</b></div>`).join(""):`<p class="muted">მოთამაშეები ჯერ არ შემოსულან. გაუზიარე მეგობრებს ოთახის კოდი.</p>`;renderBoard(data);if(data.current!==null&&data.phase==="question"){$("hostQuestion").textContent="მიმდინარე კითხვა: "+questions[data.current]?.question+" · პასუხები: "+data.submitted+"/"+data.total;$("revealBtn").classList.remove("hidden");$("nextBtn").classList.add("hidden")}else if(data.phase==="revealed"){$("revealBtn").classList.add("hidden");$("nextBtn").classList.remove("hidden")}else{$("hostQuestion").textContent="აირჩიე კითხვა დაფიდან.";$("revealBtn").classList.add("hidden");$("nextBtn").classList.add("hidden")}}else{const me=data.players.find(p=>p.id===playerId);if(me)$("myScore").textContent=me.score+" ქულა"}}
+function renderBoard(data){const categories=[...new Set(questions.map(q=>q.category))],used=new Set(data.used||[]),levels=[10,20,30,40,50];$("board").innerHTML=categories.map(category=>{const cells=levels.map(points=>{const idx=questions.findIndex(q=>q.category===category&&q.points===points);if(idx<0)return `<button class="tile empty" disabled>—</button>`;const done=used.has(idx);return `<button class="tile ${done?"used":""}" data-q="${idx}" ${done||data.phase==="question"?"disabled":""}>${points}</button>`}).join("");return `<div class="category-column"><div class="category-title">${esc(category)}</div><div class="category-levels">${cells}</div></div>`}).join("");$("board").querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>socket.emit("host:start",{questionId:Number(b.dataset.q)}))}
 $("revealBtn").onclick=()=>socket.emit("host:reveal");$("nextBtn").onclick=()=>socket.emit("host:next");
-socket.on("question:show",d=>{current=d.index;answered=false;$("playerQuestion").textContent=d.question.q;$("playerStatus").textContent="აირჩიე პასუხი. პასუხები დამალული დარჩება რაუნდის გახსნამდე.";$("playerResults").innerHTML="";$("playerAnswers").innerHTML=d.question.a.map((a,i)=>`<button class="answer" data-a="${i}">${esc(a)}</button>`).join("");$("playerAnswers").querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>{if(answered)return;answered=true;socket.emit("player:answer",{answer:Number(b.dataset.a)});$("playerAnswers").querySelectorAll("button").forEach(x=>x.disabled=true);$("playerStatus").textContent="პასუხი მიღებულია. დაელოდე დანარჩენ მოთამაშეებს."})});
+socket.on("question:show",d=>{current=d.index;answered=false;$("playerQuestion").textContent=d.question.q;$("playerStatus").textContent="აირჩიე პასუხი. პასუხები დამალული დარჩება რაუნდის გახსნამდე.";$("playerResults").innerHTML="";$("playerAnswers").innerHTML=d.question.a.map((a,i)=>`<button class="answer" data-a="${i}"><b>${String.fromCharCode(65+i)}.</b> ${esc(a)}</button>`).join("");$("playerAnswers").querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>{if(answered)return;answered=true;socket.emit("player:answer",{answer:Number(b.dataset.a)});$("playerAnswers").querySelectorAll("button").forEach(x=>x.disabled=true);$("playerStatus").textContent="პასუხი მიღებულია. დაელოდე დანარჩენ მოთამაშეებს."})});
 socket.on("answer:locked",()=>{});
-socket.on("question:result",d=>{if(role==="player"){$("playerStatus").textContent="სწორი პასუხია: "+d.correctText;$("playerAnswers").querySelectorAll("button").forEach((b,i)=>{if(i===d.correct)b.classList.add("correct");else if(b.disabled)b.classList.add("wrong")});let me=d.results.find(x=>x.id===playerId);$("playerResults").innerHTML=me?`<div class="resultrow">${me.correct?"🎉 სწორია!":"❌ არასწორია."} +${me.earned} ქულა</div>`:""}if(role==="host"){$("hostQuestion").textContent="სწორი პასუხი: "+d.correctText+" · ქულა: "+d.points;$("revealBtn").classList.add("hidden");$("nextBtn").classList.remove("hidden")}});
+socket.on("question:result",d=>{if(role==="player"){$("playerStatus").textContent="სწორი პასუხია: "+d.correctText;$("playerAnswers").querySelectorAll("button").forEach((b,i)=>{if(i===d.correct)b.classList.add("correct");else if(b.disabled)b.classList.add("wrong")});const me=d.results.find(x=>x.id===playerId);$("playerResults").innerHTML=me?`<div class="resultrow">${me.correct?"🎉 სწორია!":"❌ არასწორია."} +${me.earned} ქულა</div>`:""}if(role==="host"){$("hostQuestion").textContent="სწორი პასუხი: "+d.correctText+" · ქულა: "+d.points;$("revealBtn").classList.add("hidden");$("nextBtn").classList.remove("hidden")}});
 socket.on("question:hide",()=>{current=null;answered=false;if(role==="player"){$("playerQuestion").textContent="დაელოდე წამყვანს — შემდეგი კითხვა მალე დაიწყება.";$("playerAnswers").innerHTML="";$("playerStatus").textContent="";$("playerResults").innerHTML=""}});
-$("addQuestion").onclick=()=>{const answers=[...document.querySelectorAll(".newAnswer")].map(x=>x.value.trim()).filter(Boolean);socket.emit("host:addQuestion",{category:$("newCategory").value,points:$("newPoints").value,q:$("newQuestion").value,answers,correct:Number($("newCorrect").value)});};
+$("addQuestion").onclick=()=>{const answers=[...document.querySelectorAll(".newAnswer")].map(x=>x.value.trim()).filter(Boolean);socket.emit("host:addQuestion",{category:$("newCategory").value,points:$("newPoints").value,q:$("newQuestion").value,answers,correct:Number($("newCorrect").value)})};
 socket.on("question:added",()=>{toast("კითხვა დაემატა!");$("newQuestion").value="";document.querySelectorAll(".newAnswer").forEach(x=>x.value="")});
 socket.on("error:message",toast);
-function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+// თუ წამყვანი იმავე ბრაუზერში გვერდს განაახლებს, ავტომატურად აღვადგენთ ოთახს.
+socket.on("connect",()=>{if(role==="host"&&room&&hostKey)socket.emit("host:resume",{code:room,hostKey})});
+// შენახული წამყვანის სესიის აღდგენა ახალი გვერდის გახსნის შემდეგაც.
+(function resumeSavedHost(){const last=localStorage.getItem("qa_last_host");const match=last?"qa_host_"+last:Object.keys(localStorage).find(k=>k.startsWith("qa_host_"));if(match){const code=match.slice("qa_host_".length),key=localStorage.getItem(match);if(code&&key){role="host";room=code;hostKey=key;socket.emit("host:resume",{code,hostKey:key})}}})();

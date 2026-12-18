@@ -1,20 +1,42 @@
 <!doctype html>
-<html lang="ka"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>QUIZ ARENA</title><link rel="stylesheet" href="/style.css"></head>
-<body><main class="shell">
-<header><div class="brand">QUIZ <span>ARENA</span></div><div class="tag">MULTIPLAYER TRIVIA</div></header>
-<section id="home" class="panel"><h1>აირჩიე შენი როლი</h1><p class="muted">ითამაშე მეგობრებთან ერთად — შენ მართავ თამაშს, სისტემა კი ქულებს ითვლის.</p>
-<div class="rolegrid"><button class="role" id="hostBtn"><b>🎙️ წამყვანი</b><small>შექმენი ოთახი და მართე თამაში</small></button><button class="role" id="playerBtn"><b>🎮 მოთამაშე</b><small>შეუერთდი მეგობრის ოთახს</small></button></div></section>
-<section id="hostSetup" class="panel hidden"><button class="back" data-back>← უკან</button><h2>წამყვანის პანელი</h2><label>შენი სახელი</label><input id="hostName" value="წამყვანი"><button class="primary" id="createRoom">ოთახის შექმნა</button></section>
-<section id="playerSetup" class="panel hidden"><button class="back" data-back>← უკან</button><h2>თამაშში შესვლა</h2><label>ოთახის კოდი</label><input id="roomCode" placeholder="მაგ. A1B2C3" maxlength="6"><label>შენი სახელი</label><input id="playerName" placeholder="სახელი"><button class="primary" id="joinRoom">შესვლა</button></section>
-<section id="game" class="hidden">
-<div class="topline"><div><div class="tag" id="roleLabel"></div><h2 id="roomTitle">ოთახი</h2></div><div class="codebox">კოდი <b id="roomCodeView"></b></div></div>
-<div id="hostView" class="hidden">
-<div class="panel"><div class="between"><h3>მოთამაშეები</h3><span class="pill" id="playerCount">0 მოთამაშე</span></div><div id="leaderboard" class="leaderboard"></div></div>
-<div class="panel"><div class="between"><h3>კითხვების დაფა</h3><span class="muted">აირჩიე კითხვა დასაწყებად</span></div><div id="board" class="board"></div></div>
-<div class="panel"><h3>შენი კითხვა</h3><div id="hostQuestion" class="muted">აირჩიე კითხვა დაფიდან.</div><div class="actions"><button class="primary hidden" id="revealBtn">პასუხების გახსნა</button><button class="secondary hidden" id="nextBtn">შემდეგი კითხვა</button></div></div>
-<div class="panel"><h3>კითხვების დამატება</h3><div class="formgrid"><div><label>თემა</label><input id="newCategory" placeholder="მაგ. სპორტი"></div><div><label>ქულები</label><select id="newPoints"><option>10</option><option>20</option><option>30</option><option>40</option><option>50</option></select></div></div><label>კითხვა</label><input id="newQuestion" placeholder="შეიყვანე კითხვა"><label>პასუხები (თითო ველში ერთი)</label><div class="formgrid"><input class="newAnswer" placeholder="პასუხი 1"><input class="newAnswer" placeholder="პასუხი 2"><input class="newAnswer" placeholder="პასუხი 3"><input class="newAnswer" placeholder="პასუხი 4"></div><label>სწორი პასუხის ნომერი</label><select id="newCorrect"><option value="0">1</option><option value="1">2</option><option value="2">3</option><option value="3">4</option></select><button class="secondary" id="addQuestion">კითხვას დამატება</button></div>
-</div>
-<div id="playerView" class="panel hidden"><div class="between"><h3 id="playerGreeting">მოგესალმები!</h3><span class="pill" id="myScore">0 ქულა</span></div><div id="playerQuestion" class="muted">დაელოდე წამყვანს — კითხვა მალე დაიწყება.</div><div id="playerAnswers" class="answers"></div><div id="playerStatus" class="muted"></div><div id="playerResults"></div></div>
-</section>
-<div id="toast" class="toast hidden"></div>
-</main><script src="/socket.io/socket.io.js"></script><script src="/app.js"></script></body></html>
+<html lang="ka">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#090e1d"><title>QUIZ ARENA — Multiplayer Trivia</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800;900&family=Noto+Sans+Georgian:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
+<main class="shell">
+  <header class="site-header"><div class="brand-wrap"><div class="brand-mark">Q</div><div><div class="brand">QUIZ <span>ARENA</span></div><div class="tag">MULTIPLAYER TRIVIA EXPERIENCE</div></div></div><div class="online-indicator"><i></i> LIVE GAME</div></header>
+  <section id="home" class="panel hero-panel">
+    <div class="eyebrow"><span class="eyebrow-line"></span> მეგობრებთან ერთად თამაში <span class="eyebrow-line"></span></div>
+    <h1>ვინ არის <span>ყველაზე ჭკვიანი?</span></h1><p class="hero-copy">შექმენი შენი არენა, მოიწვიე მეგობრები და გამოსცადეთ ცოდნა 28 კატეგორიაში.</p>
+    <div class="hero-stats"><div><b>28</b><span>კატეგორია</span></div><div><b>140</b><span>კითხვა</span></div><div><b>2–∞</b><span>მოთამაშე</span></div></div>
+    <div class="rolegrid"><button class="role role-host" id="hostBtn"><span class="role-icon">♛</span><b>წამყვანი</b><small>შექმენი ოთახი და მართე თამაში</small><span class="role-arrow">↗</span></button><button class="role" id="playerBtn"><span class="role-icon">⚡</span><b>მოთამაშე</b><small>შეუერთდი მეგობრის არენას</small><span class="role-arrow">↗</span></button></div>
+    <div class="hero-foot"><span>✦ ᲨᲔᲥᲛᲜᲘᲚᲘ ᲪᲝᲓᲜᲘᲡ ᲒᲐᲛᲝᲡᲐᲪᲓᲔᲚᲐᲓ</span><span>QUIZ ARENA © 2026</span></div>
+  </section>
+  <section id="hostSetup" class="panel setup-panel hidden"><button class="back" data-back>← უკან</button><div class="section-kicker">HOST SETUP</div><h2>შექმენი შენი არენა</h2><p class="muted">შენ იქნები თამაშის წამყვანი და მართავ კითხვების გახსნას.</p><label for="hostName">შენი სახელი</label><input id="hostName" value="წამყვანი" maxlength="24"><button class="primary full" id="createRoom">ოთახის შექმნა <span>→</span></button></section>
+  <section id="playerSetup" class="panel setup-panel hidden"><button class="back" data-back>← უკან</button><div class="section-kicker">PLAYER PROFILE</div><h2>მოემზადე თამაშისთვის</h2><p class="muted">აირჩიე სახელი და ავატარი. პროფილი ამ მოწყობილობაზე დამახსოვრდება.</p>
+    <div class="profile-preview"><div id="avatarPreview" class="avatar-preview">🎮</div><div><b id="profilePreviewName">მოთამაშე</b><small>შენი სათამაშო პროფილი</small></div></div>
+    <label for="playerName">მოთამაშის სახელი</label><input id="playerName" placeholder="მაგ. თემო" maxlength="24">
+    <label for="avatarChoice">აირჩიე ავატარი</label><select id="avatarChoice"><option>🎮</option><option>🦊</option><option>🐼</option><option>🦁</option><option>🐯</option><option>🐸</option><option>🐉</option><option>🦄</option><option>🤖</option><option>👑</option><option>⚽</option><option>🔥</option></select>
+    <label for="avatarFile">ან ატვირთე შენი ფოტო (არასავალდებულო)</label><input id="avatarFile" type="file" accept="image/*">
+    <label for="roomCode">ოთახის კოდი</label><input id="roomCode" placeholder="მაგ. A1B2C3" maxlength="6" autocomplete="off"><button class="primary full" id="joinRoom">არენაში შესვლა <span>→</span></button>
+  </section>
+  <section id="game" class="hidden">
+    <div class="game-top"><div><div class="section-kicker" id="roleLabel"></div><h2 id="roomTitle">ოთახი</h2></div><div class="codebox"><small>ოთახის კოდი</small><b id="roomCodeView"></b><button id="copyCode" title="კოდის კოპირება">⧉</button></div></div>
+    <div id="hostView" class="hidden">
+      <div class="panel compact-panel"><div class="panel-heading"><div><div class="section-kicker">LIVE PLAYERS</div><h3>მოთამაშეები</h3></div><span class="pill" id="playerCount">0 მოთამაშე</span></div><div id="leaderboard" class="leaderboard"></div></div>
+      <div class="panel board-panel"><div class="panel-heading"><div><div class="section-kicker">QUESTION BOARD</div><h3>აირჩიე კატეგორია</h3></div><span class="muted board-hint">თითოეულ კატეგორიაში 5 დონეა</span></div><div id="board" class="board"></div></div>
+      <div class="panel compact-panel control-panel"><div class="section-kicker">ROUND CONTROL</div><h3>მიმდინარე რაუნდი</h3><div id="hostQuestion" class="host-question">აირჩიე კითხვა დაფიდან.</div><div class="actions"><button class="primary hidden" id="revealBtn">პასუხების გახსნა</button><button class="secondary hidden" id="nextBtn">შემდეგი კითხვა →</button></div></div>
+      <div class="panel compact-panel"><div class="panel-heading"><div><div class="section-kicker">CUSTOM QUESTION</div><h3>შენი კითხვის დამატება</h3></div></div><div class="formgrid"><div><label for="newCategory">კატეგორია</label><input id="newCategory" placeholder="მაგ. სპორტი"></div><div><label for="newPoints">ქულები</label><select id="newPoints"><option>10</option><option>20</option><option>30</option><option>40</option><option>50</option></select></div></div><label for="newQuestion">კითხვა</label><input id="newQuestion" placeholder="შეიყვანე კითხვა"><label>პასუხები (თითო ველში ერთი)</label><div class="formgrid"><input class="newAnswer" placeholder="პასუხი 1"><input class="newAnswer" placeholder="პასუხი 2"><input class="newAnswer" placeholder="პასუხი 3"><input class="newAnswer" placeholder="პასუხი 4"></div><label for="newCorrect">სწორი პასუხის ნომერი</label><select id="newCorrect"><option value="0">1</option><option value="1">2</option><option value="2">3</option><option value="3">4</option></select><button class="secondary" id="addQuestion">+ კითხვის დამატება</button></div>
+    </div>
+    <div id="playerView" class="panel player-panel hidden"><div class="between"><div><div class="section-kicker">YOUR ARENA</div><h3 id="playerGreeting">მოგესალმები!</h3></div><span class="pill score-pill" id="myScore">0 ქულა</span></div><div id="playerQuestion" class="player-question">დაელოდე წამყვანს — კითხვა მალე დაიწყება.</div><div id="playerAnswers" class="answers"></div><div id="playerStatus" class="muted player-status"></div><div id="playerResults"></div></div>
+  </section>
+  <div id="toast" class="toast hidden"></div><footer class="site-footer">QUIZ ARENA <span>•</span> PLAY SMART. PLAY TOGETHER.</footer>
+</main>
+<script src="/socket.io/socket.io.js"></script><script src="/app.js"></script>
+</body></html>

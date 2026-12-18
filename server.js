@@ -10,47 +10,12 @@ const io = new Server(server);
 app.use(express.static(path.join(__dirname, "public")));
 
 const rooms = new Map();
-const sampleQuestions = [
-  // ზოგადი ცოდნა
-  {category:"ზოგადი ცოდნა", points:10, q:"რამდენი დღეა ერთ კვირაში?", a:["5","6","7","8"], correct:2},
-  {category:"ზოგადი ცოდნა", points:20, q:"რომელი ცხოველია ცნობილი როგორც ადამიანების საუკეთესო მეგობარი?", a:["კატა","ძაღლი","ცხენი","კურდღელი"], correct:1},
-  {category:"ზოგადი ცოდნა", points:30, q:"რამდენი კონტინენტია დედამიწაზე?", a:["5","6","7","8"], correct:2},
-  {category:"ზოგადი ცოდნა", points:40, q:"რომელი მეტალია თხევადი ოთახის ტემპერატურაზე?", a:["რკინა","ვერცხლი","ვერცხლისწყალი","სპილენძი"], correct:2},
-  {category:"ზოგადი ცოდნა", points:50, q:"რომელი ენა აქვს ყველაზე მეტ მშობლიურ მოსაუბრეს მსოფლიოში?", a:["ინგლისური","ესპანური","მანდარინული ჩინური","არაბული"], correct:2},
-
-  // გეოგრაფია
-  {category:"გეოგრაფია", points:10, q:"რომელია საქართველოს დედაქალაქი?", a:["თბილისი","ბათუმი","ქუთაისი","გორი"], correct:0},
-  {category:"გეოგრაფია", points:20, q:"რომელი არის მსოფლიოში ყველაზე დიდი ოკეანე?", a:["ატლანტის","ინდოეთის","წყნარი","ჩრდილოეთის ყინულოვანი"], correct:2},
-  {category:"გეოგრაფია", points:30, q:"რომელ კონტინენტზე მდებარეობს ეგვიპტე?", a:["აზია","აფრიკა","ევროპა","სამხრეთი ამერიკა"], correct:1},
-  {category:"გეოგრაფია", points:40, q:"რომელია მსოფლიოს ყველაზე მაღალი მთა ზღვის დონიდან?", a:["K2","კილიმანჯარო","ევერესტი","მონბლანი"], correct:2},
-  {category:"გეოგრაფია", points:50, q:"რომელი სრუტე ყოფს აზიასა და ჩრდილოეთ ამერიკას?", a:["გიბრალტარის","ბერინგის","მაგელანის","დოვერის"], correct:1},
-
-  // ისტორია
-  {category:"ისტორია", points:10, q:"რომელ ქვეყანაში აშენდა პირამიდები გიზაში?", a:["საბერძნეთი","ეგვიპტე","იტალია","მექსიკა"], correct:1},
-  {category:"ისტორია", points:20, q:"ვინ იყო საქართველოს მეფე თამარის მამა?", a:["გიორგი III","დავით აღმაშენებელი","გიორგი V","ვახტანგ VI"], correct:0},
-  {category:"ისტორია", points:30, q:"რომელ წელს აღდგა საქართველოს დამოუკიდებლობა?", a:["1989","1991","1995","2003"], correct:1},
-  {category:"ისტორია", points:40, q:"რომელ წელს დასრულდა მეორე მსოფლიო ომი?", a:["1943","1944","1945","1946"], correct:2},
-  {category:"ისტორია", points:50, q:"რომელი უძველესი ცივილიზაცია უკავშირდება ლურსმულ დამწერლობას?", a:["შუმერული","რომაული","მაიას","ვიკინგების"], correct:0},
-
-  // სპორტი
-  {category:"სპორტი", points:10, q:"რამდენი მოთამაშეა ფეხბურთის ერთი გუნდის ძირითად შემადგენლობაში მოედანზე?", a:["9","10","11","12"], correct:2},
-  {category:"სპორტი", points:20, q:"რომელ სპორტში გამოიყენება რაკეტა და ბურთი კორტზე?", a:["კრივი","ჩოგბურთი","ცურვა","ჭადრაკი"], correct:1},
-  {category:"სპორტი", points:30, q:"რამდენ წელიწადში ერთხელ ტარდება ზაფხულის ოლიმპიური თამაშები ჩვეულებრივ?", a:["2","3","4","5"], correct:2},
-  {category:"სპორტი", points:40, q:"რომელ ქვეყანაში წარმოიშვა ძიუდო?", a:["ჩინეთი","იაპონია","კორეა","ტაილანდი"], correct:1},
-  {category:"სპორტი", points:50, q:"ჭადრაკში რომელი ფიგურა მოძრაობს მხოლოდ დიაგონალზე?", a:["ეტლი","მხედარი","კუ","ლაზიერი"], correct:2},
-
-  // მეცნიერება
-  {category:"მეცნიერება", points:10, q:"რომელი პლანეტაა მზესთან ყველაზე ახლოს?", a:["ვენერა","მერკური","მარსი","დედამიწა"], correct:1},
-  {category:"მეცნიერება", points:20, q:"რა არის წყლის ქიმიური ფორმულა?", a:["CO2","O2","H2O","NaCl"], correct:2},
-  {category:"მეცნიერება", points:30, q:"ადამიანის სხეულის რომელი ორგანო ტუმბავს სისხლს?", a:["ფილტვი","ღვიძლი","გული","თირკმელი"], correct:2},
-  {category:"მეცნიერება", points:40, q:"რომელი პლანეტაა მზის სისტემაში ყველაზე დიდი?", a:["სატურნი","დედამიწა","იუპიტერი","ნეპტუნი"], correct:2},
-  {category:"მეცნიერება", points:50, q:"რა ჰქვია უჯრედის ნაწილს, რომელიც შეიცავს გენეტიკური ინფორმაციის უმეტესობას?", a:["ბირთვი","მემბრანა","ციტოპლაზმა","რიბოსომა"], correct:0}
-];
+const sampleQuestions = require("./questionBank");
 
 function code(){ return crypto.randomBytes(3).toString("hex").toUpperCase(); }
 function pub(room){
   return {
-    code:room.code, players:[...room.players.values()].map(p=>({id:p.id,name:p.name,score:p.score,online:p.online})),
+    code:room.code, players:[...room.players.values()].map(p=>({id:p.id,name:p.name,avatar:p.avatar||"🎮",score:p.score,online:p.online})),
     questions:room.questions.map((q,i)=>({id:i,category:q.category,points:q.points,question:q.q,answers:q.a})),
     current:room.current, phase:room.phase, used:[...room.used],
     submitted: room.current===null ? 0 : [...room.players.values()].filter(p=>p.answers.has(room.current)).length,
@@ -76,13 +41,14 @@ io.on("connection", socket=>{
     room.host=socket.id; socket.join(room.code); socket.data.room=room.code; socket.data.role="host";
     socket.emit("host:resumed",{room:pub(room)}); emitRoom(room);
   });
-  socket.on("player:join", ({code,name})=>{
+  socket.on("player:join", ({code,name,avatar})=>{
     const room=rooms.get(String(code||"").toUpperCase());
     if(!room) return socket.emit("error:message","ოთახის კოდი ვერ მოიძებნა.");
     const clean=String(name||"").trim().slice(0,24);
     if(!clean) return socket.emit("error:message","შეიყვანე შენი სახელი.");
     const id=crypto.randomBytes(6).toString("hex");
-    const player={id,name:clean,score:0,answers:new Map(),online:true,socketId:socket.id};
+    const safeAvatar=typeof avatar === "string" && avatar.startsWith("data:image/") && avatar.length < 700000 ? avatar : "🎮";
+    const player={id,name:clean,avatar:safeAvatar,score:0,answers:new Map(),online:true,socketId:socket.id};
     room.players.set(id,player); socket.join(room.code); socket.data.room=room.code; socket.data.role="player"; socket.data.playerId=id;
     socket.emit("player:joined",{id,room:pub(room)}); emitRoom(room);
     if(room.current!==null) socket.emit("question:show", {question:room.questions[room.current], index:room.current});
@@ -92,7 +58,7 @@ io.on("connection", socket=>{
     if(!room || socket.data.role!=="host" || room.host!==socket.id) return;
     if(room.phase==="question") return;
     const idx=Number(questionId);
-    if(!Number.isInteger(idx)||!room.questions[idx]) return;
+    if(!Number.isInteger(idx)||!room.questions[idx]||room.used.has(idx)) return;
     room.current=idx; room.phase="question"; room.lastResults=null; room.used.add(idx);
     for(const p of room.players.values()) p.answers.delete(idx);
     io.to(room.code).emit("question:show",{question:{category:room.questions[idx].category,points:room.questions[idx].points,q:room.questions[idx].q,a:room.questions[idx].a},index:idx});
