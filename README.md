@@ -51,3 +51,11 @@ Power-up use and score changes are validated by the server.
 - Preserves the host leaderboard, question board, random question selection, custom questions, timer, and existing power-ups.
 
 Run with `npm install` then `npm start`; open `http://localhost:3000`.
+
+
+## Version 2.4.0 — Dark Cinematic Edition
+
+- Refreshed the interface with a cinematic dark palette, layered lighting, glass-like panels, and subtle grid texture.
+- Added polished hover states and entrance transitions for the main menu, room panels, category board, and controls.
+- Added answer-selection feedback, stronger correct-answer celebration, and reduced-motion accessibility support.
+- Preserves multiplayer rooms, live leaderboard, timers, question bank, custom questions, profiles, and power-ups.
