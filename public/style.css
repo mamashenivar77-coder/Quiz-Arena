@@ -133,3 +133,19 @@ body:after{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;opac
 @media(max-width:480px){.home-shop-panel .shop-grid{grid-template-columns:1fr}.home-wallet-balance{font-size:22px}}
 
 .avatar-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px;margin-top:9px}.avatar-option{display:grid;place-items:center;min-width:0;aspect-ratio:1;padding:5px;font-size:27px;background:linear-gradient(145deg,#1b2948,#121d35);border:1px solid #34476f;border-radius:14px;transition:transform .18s,border-color .18s,background .18s}.avatar-option:hover{transform:translateY(-3px);border-color:#9b8cff}.avatar-option.selected{border-color:#9b8cff;background:linear-gradient(145deg,#39336e,#24365d);box-shadow:0 0 0 2px #9b8cff33,0 7px 18px #7968ed22}@media(max-width:600px){.avatar-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.avatar-option{font-size:25px}}
+
+/* Ranked foundation */
+.ranked-home-panel{grid-column:1/-1;position:relative;overflow:hidden;border:1px solid rgba(139,156,255,.34);background:linear-gradient(135deg,rgba(31,43,78,.96),rgba(17,25,48,.98));}
+.ranked-home-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.ranked-home-head h3{margin:5px 0 4px;font-size:1.35rem}
+.ranked-season-pill{border:1px solid rgba(164,178,255,.35);border-radius:999px;padding:7px 12px;color:#cbd3ff;font-size:.72rem;letter-spacing:.08em}
+.ranked-stats-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:20px 0}
+.ranked-stats-grid>div{display:flex;flex-direction:column;gap:6px;padding:14px;border-radius:14px;background:rgba(5,10,25,.32);border:1px solid rgba(255,255,255,.07)}
+.ranked-stats-grid small{color:var(--muted);font-size:.78rem}
+.ranked-stats-grid b{font-size:1.2rem;color:#f1f3ff}
+.ranked-unlock{margin:8px 0 16px}
+.ranked-progress-track{height:8px;background:rgba(255,255,255,.1);border-radius:99px;overflow:hidden}
+.ranked-progress-track span{display:block;height:100%;width:0;background:linear-gradient(90deg,#7186ff,#b69cff);border-radius:99px;transition:width .25s ease}
+.ranked-unlock p{margin:8px 0 0;color:var(--muted);font-size:.85rem}
+#rankedEnterBtn:disabled{opacity:.7;cursor:not-allowed;filter:saturate(.5)}
+@media(max-width:560px){.ranked-stats-grid{grid-template-columns:1fr}.ranked-home-head{display:block}.ranked-season-pill{display:inline-block;margin-top:8px}}

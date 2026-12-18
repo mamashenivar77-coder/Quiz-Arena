@@ -27,16 +27,40 @@ function savePlayerAccounts() {
   fs.writeFileSync(temp, JSON.stringify(Object.fromEntries(playerAccounts), null, 2));
   fs.renameSync(temp, PLAYER_DATA_FILE);
 }
+function rankedLeagueFor(rp) {
+  const value = Number(rp) || 0;
+  if (value >= 2500) return "Legend";
+  if (value >= 2000) return "Diamond";
+  if (value >= 1500) return "Platinum";
+  if (value >= 1000) return "Gold";
+  if (value >= 500) return "Silver";
+  return "Bronze";
+}
+function rankedProfile(account) {
+  const rp = Number.isFinite(Number(account.rankedRP)) ? Number(account.rankedRP) : 0;
+  return {
+    rp,
+    league: rankedLeagueFor(rp),
+    wins: Math.max(0, Number(account.rankedWins) || 0),
+    losses: Math.max(0, Number(account.rankedLosses) || 0),
+    unlocked: (Number(account.arenasPlayed) || 0) >= 5,
+    normalGames: Math.max(0, Number(account.arenasPlayed) || 0),
+    requiredGames: 5
+  };
+}
 function getPlayerAccount(playerKey) {
   let account = playerAccounts.get(playerKey);
   if (!account) {
-    account = { coins: 0, inventory: { half: 0, double: 0, shield: 0, steal: 0 }, arenasPlayed: 0, arenasWon: 0, achievements: [], lastDaily: null, bestCombo: 0 };
+    account = { coins: 0, inventory: { half: 0, double: 0, shield: 0, steal: 0 }, arenasPlayed: 0, arenasWon: 0, achievements: [], lastDaily: null, bestCombo: 0, rankedRP: 0, rankedWins: 0, rankedLosses: 0 };
     playerAccounts.set(playerKey, account);
     savePlayerAccounts();
   }
   if (!account.inventory) account.inventory = { half: 0, double: 0, shield: 0, steal: 0 };
   if (!Array.isArray(account.achievements)) account.achievements = [];
   if (!Number.isInteger(account.bestCombo)) account.bestCombo = 0;
+  if (!Number.isFinite(Number(account.rankedRP))) account.rankedRP = 0;
+  if (!Number.isInteger(account.rankedWins)) account.rankedWins = 0;
+  if (!Number.isInteger(account.rankedLosses)) account.rankedLosses = 0;
   for (const type of Object.keys(SHOP_ITEMS)) account.inventory[type] = Math.max(0, Number(account.inventory[type]) || 0);
   account.coins = Math.max(0, Number(account.coins) || 0);
   return account;
@@ -70,7 +94,7 @@ io.on("connection", socket=>{
     if(safeKey.length<20)return;
     socket.data.homePlayerKey=safeKey;
     const account=getPlayerAccount(safeKey);
-    socket.emit("player:homeAccount",{coins:account.coins,inventory:{...account.inventory},achievements:[...(account.achievements||[])],arenasPlayed:account.arenasPlayed||0,arenasWon:account.arenasWon||0,bestCombo:account.bestCombo||0,lastDaily:account.lastDaily||null});
+    socket.emit("player:homeAccount",{coins:account.coins,inventory:{...account.inventory},achievements:[...(account.achievements||[])],arenasPlayed:account.arenasPlayed||0,arenasWon:account.arenasWon||0,bestCombo:account.bestCombo||0,lastDaily:account.lastDaily||null,ranked:rankedProfile(account)});
   });
   socket.on("host:create", ({name})=>{
     let c=code(); while(rooms.has(c)) c=code();

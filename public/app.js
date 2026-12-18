@@ -96,6 +96,15 @@ function renderHomeAccount(account){
   $("homeCoinBalance").textContent=Number(homeAccountState.coins||0).toLocaleString("ka-GE");
   renderShop(homeAccountState);
   $("homeAccountMeta").textContent=`🏅 მიღწევები: ${(homeAccountState.achievements||[]).length} · 🏆 მოგებული არენები: ${homeAccountState.arenasWon||0} · 🎮 ნათამაშები: ${homeAccountState.arenasPlayed||0}`;
+  const ranked=homeAccountState.ranked||{rp:0,league:"Bronze",wins:0,losses:0,normalGames:homeAccountState.arenasPlayed||0,requiredGames:5,unlocked:false};
+  $("rankedLeague").textContent=String(ranked.league||"Bronze").toUpperCase();
+  $("rankedRP").textContent=(Number(ranked.rp)||0)+" RP";
+  $("rankedRecord").textContent=(Number(ranked.wins)||0)+" / "+(Number(ranked.losses)||0);
+  const played=Math.min(5,Number(ranked.normalGames)||0);
+  $("rankedProgressBar").style.width=(played/5*100)+"%";
+  $("rankedUnlockText").textContent=ranked.unlocked?"Ranked გახსნილია — მზად ხარ კონკურენტული მატჩებისთვის!":`Ranked-ის გასახსნელად დაასრულე 5 ჩვეულებრივი თამაში. პროგრესი: ${played}/5`;
+  $("rankedEnterBtn").disabled=!ranked.unlocked;
+  $("rankedEnterBtn").textContent=ranked.unlocked?"⚔️ Ranked მალე ხელმისაწვდომი იქნება":"🔒 Ranked ჯერ ჩაკეტილია";
 }
 $("shopToggle").onclick=()=>$("shopPanel").classList.toggle("hidden");
 $("shopClose").onclick=()=>$("shopPanel").classList.add("hidden");

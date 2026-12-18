@@ -112,3 +112,10 @@ Run with `npm install` then `npm start`; open `http://localhost:3000`.
 ### v2.9.1 bug fixes
 - Answer choices are shuffled server-side for every question start, while the correct-answer marker moves with the correct text.
 - Profile avatar selection is now a visible grid of 24 distinct emoji avatars instead of a dropdown.
+
+## Ranked foundation (v2.9.2)
+- Added persistent Ranked account fields: RP, wins, and losses.
+- Added league calculation: Bronze (below 500), Silver (500+), Gold (1000+), Platinum (1500+), Diamond (2000+), Legend (2500+).
+- Added the home-page Ranked panel and 5 completed normal-game unlock progress.
+- Negative RP is supported; the Bronze league remains the lowest league.
+- This is the account/profile foundation only. Ranked matchmaking, 1v1 match flow, season processing, rewards, history, and spectating are subsequent implementation stages.
