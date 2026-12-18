@@ -4,13 +4,127 @@ const { Server } = require("socket.io");
 const crypto = require("crypto");
 const path = require("path");
 const fs = require("fs");
+// Load simple KEY=value entries from the project .env file without an extra dependency.
+try {
+  const envText = fs.readFileSync(path.join(__dirname, ".env"), "utf8");
+  for (const line of envText.split(/\r?\n/)) {
+    const match = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$/);
+    if (match && process.env[match[1]] === undefined) process.env[match[1]] = match[2].replace(/^(["'])(.*)\1$/, "$2");
+  }
+} catch (error) { if (error.code !== "ENOENT") console.error(".env could not be loaded:", error.message); }
 
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
+app.use(express.json({ limit: "32kb" }));
 app.use(express.static(path.join(__dirname, "public")));
 
 const rooms = new Map();
+
+// Admin authentication and role management (separate from player identities).
+const ADMIN_DATA_FILE = path.join(__dirname, "data", "admins.json");
+const ADMIN_PERMISSIONS = ["players", "ranked", "questions", "shop", "seasons", "announcements", "admins"];
+let adminAccounts = [];
+const adminSessions = new Map();
+let adminSetupKey = null;
+try {
+  adminAccounts = JSON.parse(fs.readFileSync(ADMIN_DATA_FILE, "utf8"));
+  if (!Array.isArray(adminAccounts)) adminAccounts = [];
+} catch (err) {
+  if (err.code !== "ENOENT") console.error("Admin data could not be loaded:", err.message);
+}
+function saveAdminAccounts() {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  const temp = ADMIN_DATA_FILE + ".tmp";
+  fs.writeFileSync(temp, JSON.stringify(adminAccounts, null, 2), { mode: 0o600 });
+  fs.renameSync(temp, ADMIN_DATA_FILE);
+}
+function safeAdminName(value) { return String(value || "").trim().toLowerCase().replace(/[^a-z0-9_.-]/g, "").slice(0, 24); }
+function hashAdminPassword(password, salt = crypto.randomBytes(16).toString("hex")) {
+  return { salt, hash: crypto.scryptSync(String(password), salt, 64).toString("hex") };
+}
+function adminFromRequest(req) {
+  const cookie = String(req.headers.cookie || "").split(";").map(x => x.trim()).find(x => x.startsWith("qa_admin_session="));
+  const token = cookie ? decodeURIComponent(cookie.slice("qa_admin_session=".length)) : "";
+  const session = adminSessions.get(token);
+  if (!session || session.expiresAt < Date.now()) { if (token) adminSessions.delete(token); return null; }
+  session.expiresAt = Date.now() + 8 * 60 * 60 * 1000;
+  return { ...session.admin, token };
+}
+function requireAdmin(permission) {
+  return (req, res, next) => {
+    const admin = adminFromRequest(req);
+    if (!admin) return res.status(401).json({ error: "შესვლა საჭიროა." });
+    if (admin.role !== "owner" && permission && !admin.permissions.includes(permission)) return res.status(403).json({ error: "ამ მოქმედების უფლება არ გაქვს." });
+    req.admin = admin;
+    next();
+  };
+}
+function publicAdmin(admin) { return { id: admin.id, username: admin.username, role: admin.role, permissions: admin.permissions || [] }; }
+if (!adminAccounts.some(a => a.role === "owner")) {
+  adminSetupKey = crypto.randomBytes(18).toString("hex");
+  console.log("\n[QUIZ ARENA ADMIN SETUP] ერთჯერადი Owner setup key:", adminSetupKey, "\nგახსენით /admin და შეიყვანეთ ეს კოდი.\n");
+}
+app.get("/api/admin/status", (req, res) => res.json({ setupRequired: !adminAccounts.some(a => a.role === "owner"), loggedIn: !!adminFromRequest(req) }));
+app.post("/api/admin/setup", (req, res) => {
+  if (adminAccounts.some(a => a.role === "owner") || !adminSetupKey) return res.status(409).json({ error: "Owner უკვე შექმნილია." });
+  const { setupKey, username, password } = req.body || {};
+  const name = safeAdminName(username);
+  const suppliedSetup = Buffer.from(String(setupKey || ""));
+  const expectedSetup = Buffer.from(adminSetupKey);
+  if (suppliedSetup.length !== expectedSetup.length || !crypto.timingSafeEqual(suppliedSetup, expectedSetup)) return res.status(403).json({ error: "Setup კოდი არასწორია." });
+  if (name.length < 3 || String(password || "").length < 12) return res.status(400).json({ error: "მომხმარებლის სახელი მინიმუმ 3 სიმბოლო, პაროლი კი მინიმუმ 12 სიმბოლო უნდა იყოს." });
+  if (adminAccounts.some(a => a.username === name)) return res.status(409).json({ error: "ეს მომხმარებლის სახელი უკვე არსებობს." });
+  const credentials = hashAdminPassword(password);
+  const owner = { id: crypto.randomUUID(), username: name, role: "owner", permissions: [...ADMIN_PERMISSIONS], ...credentials, createdAt: new Date().toISOString() };
+  adminAccounts.push(owner); saveAdminAccounts(); adminSetupKey = null;
+  const token = crypto.randomBytes(32).toString("hex");
+  adminSessions.set(token, { admin: publicAdmin(owner), expiresAt: Date.now() + 8 * 60 * 60 * 1000 });
+  res.setHeader("Set-Cookie", `qa_admin_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800${process.env.NODE_ENV === "production" ? "; Secure" : ""}`);
+  res.json({ admin: publicAdmin(owner) });
+});
+app.post("/api/admin/login", (req, res) => {
+  const username = safeAdminName(req.body?.username);
+  const admin = adminAccounts.find(a => a.username === username);
+  const supplied = String(req.body?.password || "");
+  const candidate = crypto.scryptSync(supplied, admin?.salt || "invalid-admin-salt", 64);
+  const expected = Buffer.from(admin?.hash || "0".repeat(128), "hex");
+  if (!admin || expected.length !== candidate.length || !crypto.timingSafeEqual(candidate, expected)) return res.status(401).json({ error: "მომხმარებელი ან პაროლი არასწორია." });
+  const token = crypto.randomBytes(32).toString("hex");
+  adminSessions.set(token, { admin: publicAdmin(admin), expiresAt: Date.now() + 8 * 60 * 60 * 1000 });
+  res.setHeader("Set-Cookie", `qa_admin_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800${process.env.NODE_ENV === "production" ? "; Secure" : ""}`);
+  res.json({ admin: publicAdmin(admin) });
+});
+app.post("/api/admin/logout", (req, res) => {
+  const admin = adminFromRequest(req); if (admin) adminSessions.delete(admin.token);
+  res.setHeader("Set-Cookie", "qa_admin_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0");
+  res.json({ ok: true });
+});
+app.get("/api/admin/me", requireAdmin(), (req, res) => res.json({ admin: publicAdmin(req.admin) }));
+app.get("/api/admin/dashboard", requireAdmin(), (req, res) => {
+  const accounts = [...playerAccounts.values()];
+  res.json({ players: accounts.length, coins: accounts.reduce((sum, a) => sum + (Number(a.coins) || 0), 0), games: accounts.reduce((sum, a) => sum + (Number(a.arenasPlayed) || 0), 0), rankedPlayers: accounts.filter(a => (Number(a.arenasPlayed) || 0) >= 5).length, admins: adminAccounts.length });
+});
+app.get("/api/admin/players", requireAdmin("players"), (req, res) => {
+  const players = [...playerAccounts.entries()].map(([key, a]) => ({ playerKey: key, name: String(a.name || "მოთამაშე"), coins: Number(a.coins) || 0, arenasPlayed: Number(a.arenasPlayed) || 0, rankedRP: Number(a.rankedRP) || 0, rankedLeague: rankedLeagueFor(a.rankedRP), rankedWins: Number(a.rankedWins) || 0, rankedLosses: Number(a.rankedLosses) || 0 }));
+  res.json({ players });
+});
+app.get("/api/admin/admins", requireAdmin("admins"), (req, res) => res.json({ admins: adminAccounts.map(publicAdmin) }));
+app.post("/api/admin/admins", requireAdmin("admins"), (req, res) => {
+  const username = safeAdminName(req.body?.username), password = String(req.body?.password || "");
+  const permissions = Array.isArray(req.body?.permissions) ? [...new Set(req.body.permissions.filter(p => ADMIN_PERMISSIONS.includes(p)))] : [];
+  if (username.length < 3 || password.length < 12) return res.status(400).json({ error: "მომხმარებლის სახელი მინიმუმ 3, პაროლი მინიმუმ 12 სიმბოლო უნდა იყოს." });
+  if (adminAccounts.some(a => a.username === username)) return res.status(409).json({ error: "ეს მომხმარებლის სახელი უკვე არსებობს." });
+  const admin = { id: crypto.randomUUID(), username, role: "admin", permissions, ...hashAdminPassword(password), createdAt: new Date().toISOString() };
+  adminAccounts.push(admin); saveAdminAccounts(); res.json({ admin: publicAdmin(admin) });
+});
+app.delete("/api/admin/admins/:id", requireAdmin("admins"), (req, res) => {
+  const target = adminAccounts.find(a => a.id === req.params.id);
+  if (!target || target.role === "owner") return res.status(400).json({ error: "მთავარი ადმინისტრატორის წაშლა შეუძლებელია." });
+  adminAccounts = adminAccounts.filter(a => a.id !== target.id); saveAdminAccounts();
+  for (const [token, session] of adminSessions) if (session.admin.id === target.id) adminSessions.delete(token);
+  res.json({ ok: true });
+});
 const DATA_DIR = path.join(__dirname, "data");
 const PLAYER_DATA_FILE = path.join(DATA_DIR, "players.json");
 let playerAccounts = new Map();
@@ -65,6 +179,105 @@ function getPlayerAccount(playerKey) {
   account.coins = Math.max(0, Number(account.coins) || 0);
   return account;
 }
+
+// Google Sign-In: long-lived, signed first-party session cookie.
+const PLAYER_SESSION_COOKIE = "qa_player_session";
+const PLAYER_SESSION_TTL = 30 * 24 * 60 * 60;
+const SESSION_SECRET_FILE = path.join(DATA_DIR, "player-session-secret");
+let playerSessionSecret = process.env.PLAYER_SESSION_SECRET || "";
+if (!playerSessionSecret) {
+  try { playerSessionSecret = fs.readFileSync(SESSION_SECRET_FILE, "utf8").trim(); }
+  catch {
+    playerSessionSecret = crypto.randomBytes(48).toString("hex");
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.writeFileSync(SESSION_SECRET_FILE, playerSessionSecret, { mode: 0o600 });
+  }
+}
+let googleCertCache = { certs: null, expiresAt: 0 };
+async function getGoogleSigningCerts() {
+  if (googleCertCache.certs && googleCertCache.expiresAt > Date.now()) return googleCertCache.certs;
+  const response = await fetch("https://www.googleapis.com/oauth2/v1/certs");
+  if (!response.ok) throw new Error("Google-ის სერტიფიკატების მიღება ვერ მოხერხდა.");
+  const certs = await response.json();
+  const cacheControl = response.headers.get("cache-control") || "";
+  const maxAge = Number((cacheControl.match(/max-age=(\d+)/i) || [])[1] || 3600);
+  googleCertCache = { certs, expiresAt: Date.now() + Math.min(maxAge, 21600) * 1000 };
+  return certs;
+}
+async function verifyGoogleIdToken(token) {
+  const parts = String(token || "").split(".");
+  if (parts.length !== 3) throw new Error("Google-ის ავტორიზაციის პასუხი არასწორია.");
+  const decode = value => JSON.parse(Buffer.from(value, "base64url").toString("utf8"));
+  const header = decode(parts[0]);
+  const payload = decode(parts[1]);
+  if (header.alg !== "RS256" || !header.kid) throw new Error("Google-ის token-ის ფორმატი არასწორია.");
+  const certs = await getGoogleSigningCerts();
+  const cert = certs[header.kid];
+  if (!cert || !crypto.verify("RSA-SHA256", Buffer.from(parts[0] + "." + parts[1]), cert, Buffer.from(parts[2], "base64url"))) {
+    throw new Error("Google-ის ავტორიზაცია ვერ დადასტურდა.");
+  }
+  const now = Math.floor(Date.now() / 1000);
+  const clientId = process.env.GOOGLE_CLIENT_ID;
+  if (!clientId || payload.aud !== clientId || !["accounts.google.com", "https://accounts.google.com"].includes(payload.iss) || !payload.sub || Number(payload.exp) <= now || !Number.isFinite(Number(payload.iat)) || Number(payload.iat) > now + 300 || payload.email_verified !== true) {
+    throw new Error("Google ანგარიშის მონაცემები ვერ დადასტურდა ან Client ID არასწორია.");
+  }
+  return payload;
+}
+function signPlayerSession(playerKey, name, email) {
+  const payload = Buffer.from(JSON.stringify({ playerKey, name, email, exp: Math.floor(Date.now() / 1000) + PLAYER_SESSION_TTL })).toString("base64url");
+  const signature = crypto.createHmac("sha256", playerSessionSecret).update(payload).digest("base64url");
+  return payload + "." + signature;
+}
+function readPlayerSessionCookie(cookieHeader) {
+  const raw = String(cookieHeader || "").split(";").map(v => v.trim()).find(v => v.startsWith(PLAYER_SESSION_COOKIE + "="));
+  if (!raw) return null;
+  try {
+    const token = decodeURIComponent(raw.slice(PLAYER_SESSION_COOKIE.length + 1));
+    const [payload, signature] = token.split(".");
+    if (!payload || !signature) return null;
+    const expected = crypto.createHmac("sha256", playerSessionSecret).update(payload).digest();
+    const supplied = Buffer.from(signature, "base64url");
+    if (expected.length !== supplied.length || !crypto.timingSafeEqual(expected, supplied)) return null;
+    const session = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+    if (!session.playerKey || Number(session.exp) <= Math.floor(Date.now() / 1000)) return null;
+    return session;
+  } catch { return null; }
+}
+function setPlayerSessionCookie(res, token) {
+  res.setHeader("Set-Cookie", `${PLAYER_SESSION_COOKIE}=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${PLAYER_SESSION_TTL}${process.env.NODE_ENV === "production" ? "; Secure" : ""}`);
+}
+function publicPlayerSession(session, account) {
+  return { user: { name: account.name || session.name || "მოთამაშე", email: session.email || "" }, profile: { name: account.name || session.name || "მოთამაშე", avatar: account.avatar || "🦊" } };
+}
+app.get("/api/auth/config", (req, res) => res.json({ googleClientId: process.env.GOOGLE_CLIENT_ID || "" }));
+app.get("/api/auth/me", (req, res) => {
+  const session = readPlayerSessionCookie(req.headers.cookie);
+  if (!session) return res.status(401).json({ error: "შესვლა საჭიროა." });
+  const account = getPlayerAccount(session.playerKey);
+  res.json(publicPlayerSession(session, account));
+});
+app.post("/api/auth/google", async (req, res) => {
+  try {
+    if (!process.env.GOOGLE_CLIENT_ID) return res.status(503).json({ error: "Google Client ID ჯერ არ არის დაყენებული. შეავსე .env ფაილი." });
+    const identity = await verifyGoogleIdToken(req.body?.credential);
+    const playerKey = "g_" + crypto.createHash("sha256").update(identity.sub).digest("hex").slice(0, 48);
+    const account = getPlayerAccount(playerKey);
+    if (!account.name || account.name === "მოთამაშე") account.name = String(identity.name || identity.given_name || "მოთამაშე").trim().slice(0, 24);
+    if (!account.avatar) account.avatar = "🦊";
+    savePlayerAccounts();
+    const session = { playerKey, name: String(identity.name || "მოთამაშე"), email: String(identity.email || "") };
+    setPlayerSessionCookie(res, signPlayerSession(playerKey, session.name, session.email));
+    res.json(publicPlayerSession(session, account));
+  } catch (error) {
+    console.error("Google sign-in failed:", error.message);
+    res.status(401).json({ error: error.message || "Google-ით შესვლა ვერ მოხერხდა." });
+  }
+});
+app.post("/api/auth/logout", (req, res) => {
+  res.setHeader("Set-Cookie", `${PLAYER_SESSION_COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${process.env.NODE_ENV === "production" ? "; Secure" : ""}`);
+  res.json({ ok: true });
+});
+
 const sampleQuestions = require("./questionBank");
 const ALLOWED_AVATARS = new Set(["🦊","🐼","🦁","🐯","🐸","🐵","🐺","🐻","🐨","🐲","🦄","🤖","👑","🥷","🧙","🦸","🧛","🧟","⚽","🏀","🔥","🌟","🐙","🦖"]);
 const SHOP_ITEMS = {
@@ -89,9 +302,11 @@ function pub(room){
 function emitRoom(room){ io.to(room.code).emit("room:update", pub(room)); }
 
 io.on("connection", socket=>{
-  socket.on("player:home", ({playerKey}={})=>{
-    const safeKey=String(playerKey||"").replace(/[^a-zA-Z0-9_-]/g, "").slice(0,80);
-    if(safeKey.length<20)return;
+  const playerSession = readPlayerSessionCookie(socket.handshake.headers.cookie);
+  socket.data.playerKey = playerSession?.playerKey || null;
+  socket.on("player:home", ()=>{
+    const safeKey=socket.data.playerKey;
+    if(!safeKey){ socket.emit("player:authRequired"); return; }
     socket.data.homePlayerKey=safeKey;
     const account=getPlayerAccount(safeKey);
     socket.emit("player:homeAccount",{coins:account.coins,inventory:{...account.inventory},achievements:[...(account.achievements||[])],arenasPlayed:account.arenasPlayed||0,arenasWon:account.arenasWon||0,bestCombo:account.bestCombo||0,lastDaily:account.lastDaily||null,ranked:rankedProfile(account)});
@@ -111,17 +326,19 @@ io.on("connection", socket=>{
     room.host=socket.id; socket.join(room.code); socket.data.room=room.code; socket.data.role="host";
     socket.emit("host:resumed",{room:pub(room)}); emitRoom(room);
   });
-  socket.on("player:join", ({code,name,avatar,playerKey})=>{
+  socket.on("player:join", ({code,name,avatar}={})=>{
     const room=rooms.get(String(code||"").toUpperCase());
     if(!room) return socket.emit("error:message","ოთახის კოდი ვერ მოიძებნა.");
     const clean=String(name||"").trim().slice(0,24);
     if(!clean) return socket.emit("error:message","შეიყვანე შენი სახელი.");
-    const safeKey=String(playerKey||"").replace(/[^a-zA-Z0-9_-]/g, "").slice(0,80);
-    if (safeKey.length < 20) return socket.emit("error:message", "პროფილის იდენტიფიკატორი ვერ დადასტურდა. განაახლე გვერდი და სცადე თავიდან.");
+    const safeKey=socket.data.playerKey;
+    if (!safeKey) return socket.emit("error:message", "არენაში შესასვლელად ჯერ Google-ით გაიარე ავტორიზაცია.");
     if(room.kickedKeys?.has(safeKey)) return socket.emit("error:message","წამყვანმა ამ თამაშიდან გაგაძევა.");
     const id=crypto.randomBytes(6).toString("hex");
     const safeAvatar=typeof avatar === "string" && avatar.startsWith("data:image/") && avatar.length < 700000 ? avatar : (ALLOWED_AVATARS.has(avatar) ? avatar : "🦊");
     const account=getPlayerAccount(safeKey);
+    account.name=clean; account.avatar=safeAvatar;
+    savePlayerAccounts();
     const today=new Date().toISOString().slice(0,10);
     let dailyReward=null; if(account.lastDaily!==today){account.coins+=25;account.lastDaily=today;dailyReward=25;savePlayerAccounts();}
     const player={id,playerKey:safeKey,account,name:clean,avatar:safeAvatar,score:0,answers:new Map(),online:true,socketId:socket.id,powerupsUsed:new Set(),doubleQuestion:null,shield:false,combo:0,answerTimeTotal:0,answerCount:0};

@@ -5,7 +5,7 @@
   <meta name="theme-color" content="#090e1d"><title>QUIZ ARENA — Multiplayer Trivia</title>
   <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800;900&family=Noto+Sans+Georgian:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=2.9.1">
+  <link rel="stylesheet" href="/style.css?v=2.9.4">
 </head>
 <body>
 <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
@@ -19,8 +19,14 @@
     <div class="rolegrid"><button class="role role-host" id="hostBtn"><span class="role-icon">♛</span><b>წამყვანი</b><small>შექმენი ოთახი და მართე თამაში</small><span class="role-arrow">↗</span></button><button class="role" id="playerBtn"><span class="role-icon">⚡</span><b>მოთამაშე</b><small>შეუერთდი მეგობრის არენას</small><span class="role-arrow">↗</span></button></div>
     <div class="hero-foot"><span>✦ ᲨᲔᲥᲛᲜᲘᲚᲘ ᲪᲝᲓᲜᲘᲡ ᲒᲐᲛᲝᲡᲐᲪᲓᲔᲚᲐᲓ</span><span>QUIZ ARENA © 2026</span></div>
   </section>
+  <section id="authPanel" class="panel auth-panel">
+    <div class="section-kicker">PLAYER ACCOUNT</div><h3>🔐 შენი QUIZ ARENA ანგარიში</h3>
+    <p class="muted" id="authMessage">შედი Google-ით, რათა შენი პროფილი და პროგრესი ყველა მოწყობილობაზე შეგინარჩუნდეს.</p>
+    <div id="googleSignInButton" class="google-signin-button"></div>
+    <div id="authAccount" class="auth-account hidden"><div><b id="authUserName">მოთამაშე</b><small id="authUserEmail"></small></div><button class="secondary" id="logoutBtn">გასვლა</button></div>
+  </section>
   <section id="hostSetup" class="panel setup-panel hidden"><button class="back" data-back>← უკან</button><div class="section-kicker">HOST SETUP</div><h2>შექმენი შენი არენა</h2><p class="muted">შენ იქნები თამაშის წამყვანი და მართავ კითხვების გახსნას.</p><label for="hostName">შენი სახელი</label><input id="hostName" value="წამყვანი" maxlength="24"><button class="primary full" id="createRoom">ოთახის შექმნა <span>→</span></button></section>
-  <section id="homeAccount" class="home-account-grid">
+  <section id="homeAccount" class="home-account-grid hidden">
     <div class="panel home-profile-panel"><div class="section-kicker">PLAYER PROFILE</div><h3>👤 შენი პროფილი</h3><p class="muted">პროფილის შეცვლა შეგიძლია თამაშში შესვლის გარეშეც.</p>
       <div class="profile-preview"><div id="avatarPreview" class="avatar-preview">🎮</div><div><b id="profilePreviewName">მოთამაშე</b><small>შენი სათამაშო პროფილი</small></div></div>
       <label for="playerName">მოთამაშის სახელი</label><input id="playerName" placeholder="მაგ. თემო" maxlength="24">
@@ -67,7 +73,7 @@
     </section>
     <section class="player-ranking"><div class="ranking-heading"><div><div class="section-kicker">LIVE RANKING</div><h3>🏆 ლიდერბორდი</h3></div><span class="pill" id="myRank">რეიტინგი —</span></div><div id="playerLeaderboard" class="leaderboard"></div></section><div id="playerTimer" class="pill score-pill hidden"></div><div id="playerQuestion" class="player-question">დაელოდე წამყვანს — კითხვა მალე დაიწყება.</div><div id="powerups" class="powerups hidden"><div class="powerups-title">⚡ შენი Power-ups</div><div class="powerup-grid"><button class="powerup-btn" data-power="half"><b>½ 50/50</b><small>ორი პასუხის მოცილება</small></button><button class="powerup-btn" data-power="double"><b>×2 Double Points</b><small>ორმაგი ქულა ამ კითხვაზე</small></button><button class="powerup-btn" data-power="shield"><b>🛡 Shield</b><small>დაცვა ქულების მოპარვისგან</small></button><button class="powerup-btn" data-power="steal"><b>⚡ Steal Points</b><small>ლიდერისგან 10 ქულის მოპარვა</small></button></div></div><div id="playerAnswers" class="answers"></div><div id="playerStatus" class="muted player-status"></div><div id="playerResults"></div></div>
   </section>
-  <div id="topicOverlay" class="topic-overlay hidden"><div class="topic-card"><div class="section-kicker">NEXT CATEGORY</div><div class="topic-count" id="topicCount">5</div><h2 id="topicName">თემა</h2><div class="topic-points" id="topicPoints">10 ქულა</div><p id="topicMystery"></p></div></div><div id="ceremonyOverlay" class="ceremony-overlay hidden"><div class="ceremony-card"><div class="section-kicker">MATCH COMPLETE</div><div class="ceremony-cup">🏆</div><h2>გამარჯვებულები</h2><div id="ceremonyResults"></div><button class="primary" id="ceremonyClose">დახურვა</button></div></div><div id="toast" class="toast hidden"></div><footer class="site-footer">QUIZ ARENA <span>•</span> PLAY SMART. PLAY TOGETHER.</footer>
+  <div id="topicOverlay" class="topic-overlay hidden"><div class="topic-card"><div class="section-kicker">NEXT CATEGORY</div><div class="topic-count" id="topicCount">5</div><h2 id="topicName">თემა</h2><div class="topic-points" id="topicPoints">10 ქულა</div><p id="topicMystery"></p></div></div><div id="ceremonyOverlay" class="ceremony-overlay hidden"><div class="ceremony-card"><div class="section-kicker">MATCH COMPLETE</div><div class="ceremony-cup">🏆</div><h2>გამარჯვებულები</h2><div id="ceremonyResults"></div><button class="primary" id="ceremonyClose">დახურვა</button></div></div><div id="toast" class="toast hidden"></div><footer class="site-footer">QUIZ ARENA <span>•</span> PLAY SMART. PLAY TOGETHER. <span>•</span> <a href="/admin" class="admin-footer-link">ადმინისტრატორი</a></footer>
 </main>
-<script src="/socket.io/socket.io.js"></script><script src="/app.js?v=2.9.1"></script>
+<script src="/socket.io/socket.io.js"></script><script src="https://accounts.google.com/gsi/client" async defer onload="window.dispatchEvent(new Event('google-gis-ready'))"></script><script src="/app.js?v=2.9.4"></script>
 </body></html>

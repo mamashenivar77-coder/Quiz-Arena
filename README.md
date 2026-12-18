@@ -119,3 +119,27 @@ Run with `npm install` then `npm start`; open `http://localhost:3000`.
 - Added the home-page Ranked panel and 5 completed normal-game unlock progress.
 - Negative RP is supported; the Bronze league remains the lowest league.
 - This is the account/profile foundation only. Ranked matchmaking, 1v1 match flow, season processing, rewards, history, and spectating are subsequent implementation stages.
+
+## QUIZ ARENA Admin Panel (v2.9.3)
+- Admin dashboard is available at `/admin`.
+- On the first server start without an Owner account, the server prints a one-time Owner setup key in its console. Open `/admin` and use that key to create the Owner username and password.
+- Owner passwords are stored as salted scrypt hashes; admin sessions use HttpOnly, SameSite=Strict cookies and expire after 8 hours.
+- Owner can add/remove administrator accounts and assign section permissions (players, Ranked, questions, shop, seasons, announcements, admins). The Owner account cannot be removed by another admin.
+- The initial dashboard includes account/game statistics and a read-only player list. Individual management actions for players, Ranked, questions, shop, seasons and announcements will be added in later stages.
+- Admin account data is stored separately in `data/admins.json`; player data and existing game modes are kept separate.
+- For production hosting, use HTTPS and set `NODE_ENV=production` so the admin session cookie is marked Secure. Keep server logs and `data/admins.json` private.
+
+
+## Google player sign-in (v2.9.4)
+
+Players can sign in with Google. The server verifies the Google ID token signature and claims, then issues a signed, HttpOnly first-party session cookie. Player accounts are keyed by the stable Google subject identifier, so the same Google account restores the same QUIZ ARENA profile on another device.
+
+1. Create an OAuth client in Google Cloud Console. Choose **Web application**.
+2. Add your local origin (for example `http://localhost:3000`) to **Authorized JavaScript origins**. Add your production HTTPS origin before launch.
+3. Copy the OAuth Client ID into the root `.env` file as `GOOGLE_CLIENT_ID=...`. Never expose a Client Secret in browser code; this Sign in with Google ID-token flow does not require one.
+4. Run `npm install`, then `npm start`.
+5. Open `http://localhost:3000`, then sign in with Google.
+
+The server creates `data/player-session-secret` automatically. Keep the `data` folder private and persistent between deployments; it contains player accounts and the signing secret. Use HTTPS in production. The Google Identity Services script is loaded directly from Google.
+
+Google sign-in follows the current Google Identity Services flow. The server validates the ID token signature and claims before creating a session.

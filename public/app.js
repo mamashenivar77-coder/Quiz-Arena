@@ -1,10 +1,10 @@
 const socket=io();
 const $=id=>document.getElementById(id);
-let role=null,room=null,hostKey=null,playerId=null,questions=[],current=null,answered=false,profilePhoto=null,timerTick=null,questionEndsAt=null,eliminatedAnswers=new Set(),homeAccountState=null;
+let role=null,room=null,hostKey=null,playerId=null,questions=[],current=null,answered=false,profilePhoto=null,timerTick=null,questionEndsAt=null,eliminatedAnswers=new Set(),homeAccountState=null,authUser=null,googleClientId="";
 const PROFILE_KEY="qa_profile_v2";
-const PLAYER_KEY="qa_player_identity_v1";
-function getPlayerKey(){let key=localStorage.getItem(PLAYER_KEY);if(!key){key=(crypto.randomUUID?crypto.randomUUID():"qa"+Date.now().toString(36)+Math.random().toString(36).slice(2)+Math.random().toString(36).slice(2));localStorage.setItem(PLAYER_KEY,key)}return key;}
-function show(id){["home","hostSetup","playerSetup","game"].forEach(x=>$(x).classList.toggle("hidden",x!==id));$("homeAccount").classList.toggle("hidden",id!=="home")}
+
+
+function show(id){["home","hostSetup","playerSetup","game"].forEach(x=>$(x).classList.toggle("hidden",x!==id));$("homeAccount").classList.toggle("hidden",id!=="home"||!authUser)}
 function toast(msg){$("toast").textContent=msg;$("toast").classList.remove("hidden");setTimeout(()=>$ ("toast").classList.add("hidden"),2600)}
 function avatarMarkup(value){if(typeof value==="string"&&value.startsWith("data:image/"))return `<span class="player-avatar" style="background-image:url('${value}')"></span>`;return `<span class="player-avatar">${esc(value||"🎮")}</span>`}
 function getProfile(){try{return JSON.parse(localStorage.getItem(PROFILE_KEY)||"{}")}catch{return {}}}
@@ -12,14 +12,14 @@ function saveProfile(){const p={name:$("playerName").value.trim(),avatar:profile
 function updateProfilePreview(){const name=$("playerName").value.trim()||"მოთამაშე";$ ("profilePreviewName").textContent=name;const preview=$("avatarPreview");if(profilePhoto){preview.textContent="";preview.style.backgroundImage=`url('${profilePhoto}')`}else{preview.style.backgroundImage="";preview.textContent=$("avatarChoice").value}document.querySelectorAll(".avatar-option").forEach(b=>b.classList.toggle("selected",!profilePhoto&&b.dataset.avatar===$("avatarChoice").value))}
 function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 function setHostResume(){if(!room||!hostKey)return;localStorage.setItem("qa_host_"+room,hostKey);localStorage.setItem("qa_last_host",room)}
-$("hostBtn").onclick=()=>show("hostSetup");$("playerBtn").onclick=()=>show("playerSetup");
+$("hostBtn").onclick=()=>show("hostSetup");$("playerBtn").onclick=()=>{if(!authUser){toast("არენაში შესვლამდე გაიარე Google ავტორიზაცია.");$("authPanel").scrollIntoView({behavior:"smooth",block:"center"});return;}show("playerSetup")};
 document.querySelectorAll("[data-back]").forEach(b=>b.onclick=()=>show("home"));
 const saved=getProfile();if(saved.name)$("playerName").value=saved.name;if(saved.avatar){if(saved.avatar.startsWith?.("data:image/"))profilePhoto=saved.avatar;else if(document.querySelector(`.avatar-option[data-avatar="${CSS.escape(saved.avatar)}"]`))$("avatarChoice").value=saved.avatar;else $("avatarChoice").value="🦊"}updateProfilePreview();
 $("playerName").addEventListener("input",updateProfilePreview);document.querySelectorAll(".avatar-option").forEach(b=>b.onclick=()=>{$("avatarChoice").value=b.dataset.avatar;profilePhoto=null;$("avatarFile").value="";updateProfilePreview()});
 $("saveHomeProfile").onclick=()=>{const p=saveProfile();if(!p.name){toast("შეიყვანე მოთამაშის სახელი.");return}updateProfilePreview();toast("პროფილი შენახულია!")};
 $("avatarFile").onchange=()=>{const f=$("avatarFile").files[0];if(!f)return;if(!f.type.startsWith("image/")){toast("აირჩიე სურათის ფაილი.");return}if(f.size>500000){toast("ფოტო 500 KB-ზე ნაკლები უნდა იყოს.");$("avatarFile").value="";return}const reader=new FileReader();reader.onload=()=>{profilePhoto=reader.result;updateProfilePreview()};reader.readAsDataURL(f)};
 $("createRoom").onclick=()=>{role="host";socket.emit("host:create",{name:$("hostName").value.trim()})};
-$("joinRoom").onclick=()=>{role="player";const p=saveProfile();socket.emit("player:join",{code:$("roomCode").value.trim().toUpperCase(),name:p.name,avatar:p.avatar,playerKey:getPlayerKey()})};
+$("joinRoom").onclick=()=>{role="player";const p=saveProfile();socket.emit("player:join",{code:$("roomCode").value.trim().toUpperCase(),name:p.name,avatar:p.avatar})};
 $("copyCode").onclick=async()=>{try{await navigator.clipboard.writeText(room);toast("ოთახის კოდი დაკოპირდა!")}catch{toast("კოდი: "+room)}};
 socket.on("host:created",d=>{room=d.code;hostKey=d.hostKey;setHostResume();enterGame(d.room)});
 socket.on("host:resumed",d=>{role="host";enterGame(d.room)});
@@ -90,6 +90,38 @@ function renderShop(me){
   document.querySelectorAll("[data-stock]").forEach(el=>{el.textContent=Number(me.inventory?.[el.dataset.stock]||0)});
   document.querySelectorAll("[data-buy]").forEach(btn=>{const price={half:30,double:50,shield:40,steal:60}[btn.dataset.buy];btn.disabled=Number(me.coins||0)<price;});
 }
+
+function renderAuthState(){
+  const loggedIn=!!authUser;
+  $("googleSignInButton").classList.toggle("hidden",loggedIn);
+  $("authAccount").classList.toggle("hidden",!loggedIn);
+  $("homeAccount").classList.toggle("hidden",!loggedIn||!(["home"].includes(currentView())));
+  if(loggedIn){$("authUserName").textContent=authUser.name||"მოთამაშე";$("authUserEmail").textContent=authUser.email||"";$("authMessage").textContent="შესული ხარ — შენი ანგარიში დაცულია და პროგრესი შენახულია.";}
+  else $("authMessage").textContent=googleClientId?"შედი Google-ით, რათა შენი პროფილი და პროგრესი ყველა მოწყობილობაზე შეგინარჩუნდეს.":"Google ავტორიზაციის გასააქტიურებლად ადმინისტრატორმა ჯერ GOOGLE_CLIENT_ID უნდა დააყენოს.";
+  if(!loggedIn&&googleClientId&&window.google?.accounts?.id){google.accounts.id.initialize({client_id:googleClientId,callback:handleGoogleCredential,auto_select:false});$("googleSignInButton").innerHTML="";google.accounts.id.renderButton($("googleSignInButton"),{theme:"filled_black",size:"large",shape:"pill",text:"continue_with",locale:"ka",width:280});}
+}
+function currentView(){return ["home","hostSetup","playerSetup","game"].find(id=>!$(id).classList.contains("hidden"))||"home";}
+async function handleGoogleCredential(response){
+  try{
+    const result=await fetch("/api/auth/google",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({credential:response.credential})});
+    const data=await result.json();if(!result.ok)throw new Error(data.error||"Google-ით შესვლა ვერ მოხერხდა.");
+    authUser=data.user;localStorage.setItem(PROFILE_KEY,JSON.stringify({name:data.profile.name,avatar:data.profile.avatar}));
+    $("playerName").value=data.profile.name||"";profilePhoto=null;if(document.querySelector(`.avatar-option[data-avatar="${CSS.escape(data.profile.avatar||"🦊")}"]`))$("avatarChoice").value=data.profile.avatar;updateProfilePreview();
+    renderAuthState();socket.disconnect();socket.connect();toast("Google ანგარიშით წარმატებით შეხვედით!");
+  }catch(error){toast(error.message||"ავტორიზაცია ვერ მოხერხდა.");}
+}
+async function restoreGoogleSession(){
+  try{const response=await fetch("/api/auth/config");const config=await response.json();googleClientId=config.googleClientId||"";}catch{}
+  try{const response=await fetch("/api/auth/me");if(response.ok){const data=await response.json();authUser=data.user;$("playerName").value=data.profile.name||"";if(document.querySelector(`.avatar-option[data-avatar="${CSS.escape(data.profile.avatar||"🦊")}"]`))$("avatarChoice").value=data.profile.avatar;updateProfilePreview();socket.emit("player:home");}}
+  catch{}
+  renderAuthState();
+}
+$("logoutBtn").onclick=async()=>{await fetch("/api/auth/logout",{method:"POST"});authUser=null;homeAccountState=null;renderAuthState();$("homeAccount").classList.add("hidden");socket.disconnect();socket.connect();toast("ანგარიშიდან გამოხვედი.");};
+socket.on("player:authRequired",()=>{authUser=null;renderAuthState();});
+window.addEventListener("google-gis-ready",renderAuthState);
+window.addEventListener("load",renderAuthState);
+restoreGoogleSession();
+
 function renderHomeAccount(account){
   if(!account)return;
   homeAccountState={...(homeAccountState||{}),...account};
@@ -137,6 +169,6 @@ $("addQuestion").onclick=()=>{const answers=[...document.querySelectorAll(".newA
 socket.on("question:added",()=>{toast("კითხვა დაემატა!");$("newQuestion").value="";document.querySelectorAll(".newAnswer").forEach(x=>x.value="")});
 socket.on("error:message",toast);
 // თუ წამყვანი იმავე ბრაუზერში გვერდს განაახლებს, ავტომატურად აღვადგენთ ოთახს.
-socket.on("connect",()=>{socket.emit("player:home",{playerKey:getPlayerKey()});if(role==="host"&&room&&hostKey)socket.emit("host:resume",{code:room,hostKey})});
+socket.on("connect",()=>{socket.emit("player:home");if(role==="host"&&room&&hostKey)socket.emit("host:resume",{code:room,hostKey})});
 // შენახული წამყვანის სესიის აღდგენა ახალი გვერდის გახსნის შემდეგაც.
 (function resumeSavedHost(){const last=localStorage.getItem("qa_last_host");const match=last?"qa_host_"+last:Object.keys(localStorage).find(k=>k.startsWith("qa_host_"));if(match){const code=match.slice("qa_host_".length),key=localStorage.getItem(match);if(code&&key){role="host";room=code;hostKey=key;socket.emit("host:resume",{code,hostKey:key})}}})();

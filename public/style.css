@@ -149,3 +149,7 @@ body:after{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;opac
 .ranked-unlock p{margin:8px 0 0;color:var(--muted);font-size:.85rem}
 #rankedEnterBtn:disabled{opacity:.7;cursor:not-allowed;filter:saturate(.5)}
 @media(max-width:560px){.ranked-stats-grid{grid-template-columns:1fr}.ranked-home-head{display:block}.ranked-season-pill{display:inline-block;margin-top:8px}}
+
+
+/* Google account sign-in */
+.auth-panel{margin:18px 0;padding:24px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}.auth-panel h3{margin:0}.auth-panel .muted{flex-basis:100%;margin:0}.google-signin-button{min-height:44px}.auth-account{width:100%;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.035)}.auth-account>div{display:grid;gap:4px}.auth-account small{color:var(--muted);overflow-wrap:anywhere}.auth-account.hidden{display:none!important}
