@@ -64,6 +64,13 @@ function pub(room){
 function emitRoom(room){ io.to(room.code).emit("room:update", pub(room)); }
 
 io.on("connection", socket=>{
+  socket.on("player:home", ({playerKey}={})=>{
+    const safeKey=String(playerKey||"").replace(/[^a-zA-Z0-9_-]/g, "").slice(0,80);
+    if(safeKey.length<20)return;
+    socket.data.homePlayerKey=safeKey;
+    const account=getPlayerAccount(safeKey);
+    socket.emit("player:homeAccount",{coins:account.coins,inventory:{...account.inventory},achievements:[...(account.achievements||[])],arenasPlayed:account.arenasPlayed||0,arenasWon:account.arenasWon||0,bestCombo:account.bestCombo||0,lastDaily:account.lastDaily||null});
+  });
   socket.on("host:create", ({name})=>{
     let c=code(); while(rooms.has(c)) c=code();
     const room={code:c,host:socket.id,hostKey:crypto.randomBytes(18).toString("hex"),
@@ -95,7 +102,7 @@ io.on("connection", socket=>{
     const player={id,playerKey:safeKey,account,name:clean,avatar:safeAvatar,score:0,answers:new Map(),online:true,socketId:socket.id,powerupsUsed:new Set(),doubleQuestion:null,shield:false,combo:0,answerTimeTotal:0,answerCount:0};
     room.players.set(id,player); socket.join(room.code); socket.data.room=room.code; socket.data.role="player"; socket.data.playerId=id;
     socket.emit("player:joined",{id,room:pub(room),dailyReward}); emitRoom(room);
-    if(room.phase==="announcing") socket.emit("topic:announce",{category:room.questions[room.current].category,startsAt:room.announcementEndsAt,mystery:room.mystery});
+    if(room.phase==="announcing") socket.emit("topic:announce",{category:room.questions[room.current].category,points:room.questions[room.current].points,startsAt:room.announcementEndsAt,mystery:room.mystery});
     if(room.current!==null&&room.phase==="question") {const q=room.questions[room.current];socket.emit("question:show", {question:{category:q.category,points:q.points,q:q.q,a:q.a}, index:room.current, endsAt:room.questionEndsAt, duration:room.timerDuration,mystery:room.mystery});}
   });
   socket.on("host:start", ({questionId,timeLimit})=>{
@@ -124,13 +131,14 @@ io.on("connection", socket=>{
   socket.on("shop:buy", ({type})=>{
     const room=rooms.get(socket.data.room), p=room?.players.get(socket.data.playerId);
     const item=SHOP_ITEMS[type];
-    if(!room||!p||!p.online||!item) return;
-    if(p.account.coins < item.price){socket.emit("shop:result",{ok:false,message:"მონეტები არ გყოფნის ამ ნივთის შესაძენად."});return;}
-    p.account.coins -= item.price;
-    p.account.inventory[type] = (Number(p.account.inventory[type])||0) + 1;
+    const account=p?.account || (socket.data.homePlayerKey?getPlayerAccount(socket.data.homePlayerKey):null);
+    if(!account||!item||(p&&!p.online)) return;
+    if(account.coins < item.price){socket.emit("shop:result",{ok:false,message:"მონეტები არ გყოფნის ამ ნივთის შესაძენად."});return;}
+    account.coins -= item.price;
+    account.inventory[type] = (Number(account.inventory[type])||0) + 1;
     savePlayerAccounts();
-    socket.emit("shop:result",{ok:true,message:`${item.name} დაემატა შენს ინვენტარს!`});
-    emitRoom(room);
+    socket.emit("shop:result",{ok:true,message:`${item.name} დაემატა შენს ინვენტარს!`,coins:account.coins,inventory:{...account.inventory}});
+    if(room&&p)emitRoom(room);
   });
   socket.on("player:powerup", ({type})=>{
     const room=rooms.get(socket.data.room), p=room?.players.get(socket.data.playerId);
@@ -222,7 +230,7 @@ function startQuestion(room,idx,timeLimit){
   const seconds=[10,15,20,30,45,60].includes(Number(timeLimit))?Number(timeLimit):20;
   clearRoomTimers(room);room.current=idx;room.phase="announcing";room.lastResults=null;room.used.add(idx);room.timerDuration=seconds;room.questionEndsAt=null;room.announcementEndsAt=Date.now()+5000;room.mystery=crypto.randomInt(100)<20;
   for(const p of room.players.values()){p.answers.delete(idx);p.powerupsUsed.clear();}
-  const q=room.questions[idx];io.to(room.code).emit("topic:announce",{category:q.category,startsAt:room.announcementEndsAt,mystery:room.mystery});emitRoom(room);
+  const q=room.questions[idx];io.to(room.code).emit("topic:announce",{category:q.category,points:q.points,startsAt:room.announcementEndsAt,mystery:room.mystery});emitRoom(room);
   room.announcementTimer=setTimeout(()=>launchQuestion(room),5000);
 }
 function launchQuestion(room){if(room.phase!=="announcing"||room.paused||room.current===null)return;clearRoomTimers(room);room.phase="question";room.announcementEndsAt=null;room.questionStartedAt=Date.now();room.questionEndsAt=room.questionStartedAt+room.timerDuration*1000;const q=room.questions[room.current];io.to(room.code).emit("question:show",{question:{category:q.category,points:q.points,q:q.q,a:q.a},index:room.current,endsAt:room.questionEndsAt,duration:room.timerDuration,mystery:room.mystery});emitRoom(room);room.timer=setTimeout(()=>reveal(room),room.timerDuration*1000);}

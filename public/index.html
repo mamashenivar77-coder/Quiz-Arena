@@ -5,7 +5,7 @@
   <meta name="theme-color" content="#090e1d"><title>QUIZ ARENA — Multiplayer Trivia</title>
   <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800;900&family=Noto+Sans+Georgian:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css?v=2.8.0">
+  <link rel="stylesheet" href="/style.css?v=2.9.0">
 </head>
 <body>
 <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
@@ -20,11 +20,25 @@
     <div class="hero-foot"><span>✦ ᲨᲔᲥᲛᲜᲘᲚᲘ ᲪᲝᲓᲜᲘᲡ ᲒᲐᲛᲝᲡᲐᲪᲓᲔᲚᲐᲓ</span><span>QUIZ ARENA © 2026</span></div>
   </section>
   <section id="hostSetup" class="panel setup-panel hidden"><button class="back" data-back>← უკან</button><div class="section-kicker">HOST SETUP</div><h2>შექმენი შენი არენა</h2><p class="muted">შენ იქნები თამაშის წამყვანი და მართავ კითხვების გახსნას.</p><label for="hostName">შენი სახელი</label><input id="hostName" value="წამყვანი" maxlength="24"><button class="primary full" id="createRoom">ოთახის შექმნა <span>→</span></button></section>
-  <section id="playerSetup" class="panel setup-panel hidden"><button class="back" data-back>← უკან</button><div class="section-kicker">PLAYER PROFILE</div><h2>მოემზადე თამაშისთვის</h2><p class="muted">აირჩიე სახელი და ავატარი. პროფილი ამ მოწყობილობაზე დამახსოვრდება.</p>
-    <div class="profile-preview"><div id="avatarPreview" class="avatar-preview">🎮</div><div><b id="profilePreviewName">მოთამაშე</b><small>შენი სათამაშო პროფილი</small></div></div>
-    <label for="playerName">მოთამაშის სახელი</label><input id="playerName" placeholder="მაგ. თემო" maxlength="24">
-    <label for="avatarChoice">აირჩიე ავატარი</label><select id="avatarChoice"><option>🎮</option><option>🦊</option><option>🐼</option><option>🦁</option><option>🐯</option><option>🐸</option><option>🐉</option><option>🦄</option><option>🤖</option><option>👑</option><option>⚽</option><option>🔥</option></select>
-    <label for="avatarFile">ან ატვირთე შენი ფოტო (არასავალდებულო)</label><input id="avatarFile" type="file" accept="image/*">
+  <section id="homeAccount" class="home-account-grid">
+    <div class="panel home-profile-panel"><div class="section-kicker">PLAYER PROFILE</div><h3>👤 შენი პროფილი</h3><p class="muted">პროფილის შეცვლა შეგიძლია თამაშში შესვლის გარეშეც.</p>
+      <div class="profile-preview"><div id="avatarPreview" class="avatar-preview">🎮</div><div><b id="profilePreviewName">მოთამაშე</b><small>შენი სათამაშო პროფილი</small></div></div>
+      <label for="playerName">მოთამაშის სახელი</label><input id="playerName" placeholder="მაგ. თემო" maxlength="24">
+      <label for="avatarChoice">აირჩიე ავატარი</label><select id="avatarChoice"><option>🎮</option><option>🦊</option><option>🐼</option><option>🦁</option><option>🐯</option><option>🐸</option><option>🐉</option><option>🦄</option><option>🤖</option><option>👑</option><option>⚽</option><option>🔥</option></select>
+      <label for="avatarFile">ან ატვირთე შენი ფოტო (არასავალდებულო)</label><input id="avatarFile" type="file" accept="image/*">
+      <button class="primary full" id="saveHomeProfile">პროფილის შენახვა ✓</button>
+    </div>
+    <div class="panel home-shop-panel"><div class="between"><div><div class="section-kicker">PLAYER WALLET</div><h3>🪙 შენი მონეტები</h3></div><strong class="home-wallet-balance" id="homeCoinBalance">0</strong></div><p class="muted">შეიძინე Power-ups მთავარ გვერდზევე — ოთახში შესვლა საჭირო არ არის.</p>
+      <div class="shop-heading"><div><div class="section-kicker">POWER-UP STORE</div><h3>🛒 ARENA SHOP</h3></div></div>
+      <div class="shop-grid">
+        <article class="shop-item"><div class="shop-item-icon">½</div><h4>50/50</h4><p>ორ არასწორ პასუხს გამორიცხავს.</p><div class="shop-item-bottom"><b>30 🪙</b><button data-buy="half">ყიდვა</button></div><small>მარაგში: <b data-stock="half">0</b></small></article>
+        <article class="shop-item"><div class="shop-item-icon">×2</div><h4>Double Points</h4><p>ამ კითხვაზე ორმაგ ქულას მიიღებ.</p><div class="shop-item-bottom"><b>50 🪙</b><button data-buy="double">ყიდვა</button></div><small>მარაგში: <b data-stock="double">0</b></small></article>
+        <article class="shop-item"><div class="shop-item-icon">🛡</div><h4>Shield</h4><p>დაგიცავს Steal Points-ისგან.</p><div class="shop-item-bottom"><b>40 🪙</b><button data-buy="shield">ყიდვა</button></div><small>მარაგში: <b data-stock="shield">0</b></small></article>
+        <article class="shop-item"><div class="shop-item-icon">⚡</div><h4>Steal Points</h4><p>მეტოქეს 10 ქულას წაართმევს.</p><div class="shop-item-bottom"><b>60 🪙</b><button data-buy="steal">ყიდვა</button></div><small>მარაგში: <b data-stock="steal">0</b></small></article>
+      </div><div class="home-account-meta" id="homeAccountMeta">პროფილი მზადაა — ითამაშე და დააგროვე მონეტები.</div>
+    </div>
+  </section>
+  <section id="playerSetup" class="panel setup-panel hidden"><button class="back" data-back>← უკან</button><div class="section-kicker">JOIN ARENA</div><h2>შეუერთდი არენას</h2><p class="muted">შენი მთავარი გვერდის პროფილი ავტომატურად გამოიყენება.</p>
     <label for="roomCode">ოთახის კოდი</label><input id="roomCode" placeholder="მაგ. A1B2C3" maxlength="6" autocomplete="off"><button class="primary full" id="joinRoom">არენაში შესვლა <span>→</span></button>
   </section>
   <section id="game" class="hidden">
@@ -47,7 +61,7 @@
     </section>
     <section class="player-ranking"><div class="ranking-heading"><div><div class="section-kicker">LIVE RANKING</div><h3>🏆 ლიდერბორდი</h3></div><span class="pill" id="myRank">რეიტინგი —</span></div><div id="playerLeaderboard" class="leaderboard"></div></section><div id="playerTimer" class="pill score-pill hidden"></div><div id="playerQuestion" class="player-question">დაელოდე წამყვანს — კითხვა მალე დაიწყება.</div><div id="powerups" class="powerups hidden"><div class="powerups-title">⚡ შენი Power-ups</div><div class="powerup-grid"><button class="powerup-btn" data-power="half"><b>½ 50/50</b><small>ორი პასუხის მოცილება</small></button><button class="powerup-btn" data-power="double"><b>×2 Double Points</b><small>ორმაგი ქულა ამ კითხვაზე</small></button><button class="powerup-btn" data-power="shield"><b>🛡 Shield</b><small>დაცვა ქულების მოპარვისგან</small></button><button class="powerup-btn" data-power="steal"><b>⚡ Steal Points</b><small>ლიდერისგან 10 ქულის მოპარვა</small></button></div></div><div id="playerAnswers" class="answers"></div><div id="playerStatus" class="muted player-status"></div><div id="playerResults"></div></div>
   </section>
-  <div id="topicOverlay" class="topic-overlay hidden"><div class="topic-card"><div class="section-kicker">NEXT CATEGORY</div><div class="topic-count" id="topicCount">5</div><h2 id="topicName">თემა</h2><p id="topicMystery"></p></div></div><div id="ceremonyOverlay" class="ceremony-overlay hidden"><div class="ceremony-card"><div class="section-kicker">MATCH COMPLETE</div><div class="ceremony-cup">🏆</div><h2>გამარჯვებულები</h2><div id="ceremonyResults"></div><button class="primary" id="ceremonyClose">დახურვა</button></div></div><div id="toast" class="toast hidden"></div><footer class="site-footer">QUIZ ARENA <span>•</span> PLAY SMART. PLAY TOGETHER.</footer>
+  <div id="topicOverlay" class="topic-overlay hidden"><div class="topic-card"><div class="section-kicker">NEXT CATEGORY</div><div class="topic-count" id="topicCount">5</div><h2 id="topicName">თემა</h2><div class="topic-points" id="topicPoints">10 ქულა</div><p id="topicMystery"></p></div></div><div id="ceremonyOverlay" class="ceremony-overlay hidden"><div class="ceremony-card"><div class="section-kicker">MATCH COMPLETE</div><div class="ceremony-cup">🏆</div><h2>გამარჯვებულები</h2><div id="ceremonyResults"></div><button class="primary" id="ceremonyClose">დახურვა</button></div></div><div id="toast" class="toast hidden"></div><footer class="site-footer">QUIZ ARENA <span>•</span> PLAY SMART. PLAY TOGETHER.</footer>
 </main>
-<script src="/socket.io/socket.io.js"></script><script src="/app.js?v=2.8.0"></script>
+<script src="/socket.io/socket.io.js"></script><script src="/app.js?v=2.9.0"></script>
 </body></html>

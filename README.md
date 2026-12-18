@@ -101,3 +101,9 @@ Run with `npm install` then `npm start`; open `http://localhost:3000`.
 - Power-up activations consume one inventory item only after a valid activation. An unsuccessful Steal attempt caused by no eligible target or an active Shield does not consume the item.
 - Each power-up type can be used once per question; purchased stock can be used again in later questions.
 - Player coin and inventory data is stored in `data/players.json`. For hosted deployments, use persistent storage or a database; local browser identity is not yet a cross-device login.
+
+
+## v2.9 დამატებები
+- პროფილის მართვა და Shop ხელმისაწვდომია მთავარ გვერდზე, ოთახში შესვლის გარეშე.
+- Shop-ის შეძენები სერვერზე მოწმდება და ანგარიშის მონეტები/ინვენტარი ინახება. თამაშის დროს არსებული Shop-იც შენარჩუნებულია.
+- კითხვის 5-წამიანი თემის გამოცხადების ეკრანზე ჩანს თემასთან ერთად მისი ქულაც.

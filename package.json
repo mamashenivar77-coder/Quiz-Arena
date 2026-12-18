@@ -1,8 +1,8 @@
 {
   "name": "quiz-arena",
-  "version": "2.8.0",
+  "version": "2.9.0",
   "private": true,
-  "description": "Georgian multiplayer trivia game with a full host control center, random topic rounds and persistent rewards",
+  "description": "Georgian multiplayer trivia game with a home profile and shop, point-value topic preview, full host controls and persistent rewards",
   "scripts": {
     "start": "node server.js"
   },
