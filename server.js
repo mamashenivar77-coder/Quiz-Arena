@@ -3,6 +3,7 @@ const http = require("http");
 const { Server } = require("socket.io");
 const crypto = require("crypto");
 const path = require("path");
+const fs = require("fs");
 
 const app = express();
 const server = http.createServer(app);
@@ -10,12 +11,38 @@ const io = new Server(server);
 app.use(express.static(path.join(__dirname, "public")));
 
 const rooms = new Map();
+const DATA_DIR = path.join(__dirname, "data");
+const PLAYER_DATA_FILE = path.join(DATA_DIR, "players.json");
+let playerAccounts = new Map();
+try {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  const saved = JSON.parse(fs.readFileSync(PLAYER_DATA_FILE, "utf8"));
+  playerAccounts = new Map(Object.entries(saved));
+} catch (err) {
+  if (err.code !== "ENOENT") console.error("Player data could not be loaded:", err.message);
+}
+function savePlayerAccounts() {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  const temp = PLAYER_DATA_FILE + ".tmp";
+  fs.writeFileSync(temp, JSON.stringify(Object.fromEntries(playerAccounts), null, 2));
+  fs.renameSync(temp, PLAYER_DATA_FILE);
+}
+function getPlayerAccount(playerKey) {
+  let account = playerAccounts.get(playerKey);
+  if (!account) {
+    account = { coins: 0, inventory: { half: 0, double: 0, shield: 0, steal: 0 }, arenasPlayed: 0, arenasWon: 0 };
+    playerAccounts.set(playerKey, account);
+    savePlayerAccounts();
+  }
+  if (!account.inventory) account.inventory = { half: 0, double: 0, shield: 0, steal: 0 };
+  return account;
+}
 const sampleQuestions = require("./questionBank");
 
 function code(){ return crypto.randomBytes(3).toString("hex").toUpperCase(); }
 function pub(room){
   return {
-    code:room.code, players:[...room.players.values()].map(p=>({id:p.id,name:p.name,avatar:p.avatar||"🎮",score:p.score,online:p.online,powerupsUsed:[...(p.powerupsUsed||[])],shield:!!p.shield})),
+    code:room.code, players:[...room.players.values()].map(p=>({id:p.id,name:p.name,avatar:p.avatar||"🎮",score:p.score,online:p.online,coins:p.account.coins,inventory:{...p.account.inventory},powerupsUsed:[...(p.powerupsUsed||[])],shield:!!p.shield})),
     questions:room.questions.map((q,i)=>({id:i,category:q.category,points:q.points,question:q.q,answers:q.a})),
     current:room.current, phase:room.phase, used:[...room.used], timerDuration:room.timerDuration, questionEndsAt:room.questionEndsAt,
     submitted: room.current===null ? 0 : [...room.players.values()].filter(p=>p.answers.has(room.current)).length,
@@ -41,14 +68,17 @@ io.on("connection", socket=>{
     room.host=socket.id; socket.join(room.code); socket.data.room=room.code; socket.data.role="host";
     socket.emit("host:resumed",{room:pub(room)}); emitRoom(room);
   });
-  socket.on("player:join", ({code,name,avatar})=>{
+  socket.on("player:join", ({code,name,avatar,playerKey})=>{
     const room=rooms.get(String(code||"").toUpperCase());
     if(!room) return socket.emit("error:message","ოთახის კოდი ვერ მოიძებნა.");
     const clean=String(name||"").trim().slice(0,24);
     if(!clean) return socket.emit("error:message","შეიყვანე შენი სახელი.");
+    const safeKey=String(playerKey||"").replace(/[^a-zA-Z0-9_-]/g, "").slice(0,80);
+    if (safeKey.length < 20) return socket.emit("error:message", "პროფილის იდენტიფიკატორი ვერ დადასტურდა. განაახლე გვერდი და სცადე თავიდან.");
     const id=crypto.randomBytes(6).toString("hex");
     const safeAvatar=typeof avatar === "string" && avatar.startsWith("data:image/") && avatar.length < 700000 ? avatar : "🎮";
-    const player={id,name:clean,avatar:safeAvatar,score:0,answers:new Map(),online:true,socketId:socket.id,powerupsUsed:new Set(),doubleQuestion:null,shield:false};
+    const account=getPlayerAccount(safeKey);
+    const player={id,playerKey:safeKey,account,name:clean,avatar:safeAvatar,score:0,answers:new Map(),online:true,socketId:socket.id,powerupsUsed:new Set(),doubleQuestion:null,shield:false};
     room.players.set(id,player); socket.join(room.code); socket.data.room=room.code; socket.data.role="player"; socket.data.playerId=id;
     socket.emit("player:joined",{id,room:pub(room)}); emitRoom(room);
     if(room.current!==null) socket.emit("question:show", {question:room.questions[room.current], index:room.current, endsAt:room.questionEndsAt, duration:room.timerDuration});

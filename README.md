@@ -59,3 +59,13 @@ Run with `npm install` then `npm start`; open `http://localhost:3000`.
 - Added polished hover states and entrance transitions for the main menu, room panels, category board, and controls.
 - Added answer-selection feedback, stronger correct-answer celebration, and reduced-motion accessibility support.
 - Preserves multiplayer rooms, live leaderboard, timers, question bank, custom questions, profiles, and power-ups.
+
+
+## Version 2.6.0 — Player Wallet Foundation
+
+- Added a persistent player identity stored in the player's browser.
+- Added a server-side player wallet with a coin balance and inventory slots for all four existing power-ups.
+- Player account data is stored in `data/players.json` and survives ordinary server restarts when the server's filesystem is persistent.
+- Added the coin balance to the player HUD. Arena rewards and shop purchases are the next implementation stages; new profiles start with 0 coins.
+
+**Hosting note:** On hosting platforms with ephemeral filesystems, attach persistent storage for the `data` directory or move this data to a database before relying on permanent balances. Clearing browser storage or switching devices currently creates a new local player identity; account login/cloud identity is a later upgrade.

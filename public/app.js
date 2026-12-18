@@ -2,6 +2,8 @@ const socket=io();
 const $=id=>document.getElementById(id);
 let role=null,room=null,hostKey=null,playerId=null,questions=[],current=null,answered=false,profilePhoto=null,timerTick=null,questionEndsAt=null,eliminatedAnswers=new Set();
 const PROFILE_KEY="qa_profile_v2";
+const PLAYER_KEY="qa_player_identity_v1";
+function getPlayerKey(){let key=localStorage.getItem(PLAYER_KEY);if(!key){key=(crypto.randomUUID?crypto.randomUUID():"qa"+Date.now().toString(36)+Math.random().toString(36).slice(2)+Math.random().toString(36).slice(2));localStorage.setItem(PLAYER_KEY,key)}return key;}
 function show(id){["home","hostSetup","playerSetup","game"].forEach(x=>$(x).classList.toggle("hidden",x!==id))}
 function toast(msg){$("toast").textContent=msg;$("toast").classList.remove("hidden");setTimeout(()=>$ ("toast").classList.add("hidden"),2600)}
 function avatarMarkup(value){if(typeof value==="string"&&value.startsWith("data:image/"))return `<span class="player-avatar" style="background-image:url('${value}')"></span>`;return `<span class="player-avatar">${esc(value||"🎮")}</span>`}
@@ -16,7 +18,7 @@ const saved=getProfile();if(saved.name)$("playerName").value=saved.name;if(saved
 $("playerName").addEventListener("input",updateProfilePreview);$("avatarChoice").onchange=()=>{profilePhoto=null;$("avatarFile").value="";updateProfilePreview()};
 $("avatarFile").onchange=()=>{const f=$("avatarFile").files[0];if(!f)return;if(!f.type.startsWith("image/")){toast("აირჩიე სურათის ფაილი.");return}if(f.size>500000){toast("ფოტო 500 KB-ზე ნაკლები უნდა იყოს.");$("avatarFile").value="";return}const reader=new FileReader();reader.onload=()=>{profilePhoto=reader.result;updateProfilePreview()};reader.readAsDataURL(f)};
 $("createRoom").onclick=()=>{role="host";socket.emit("host:create",{name:$("hostName").value.trim()})};
-$("joinRoom").onclick=()=>{role="player";const p=saveProfile();socket.emit("player:join",{code:$("roomCode").value.trim().toUpperCase(),name:p.name,avatar:p.avatar})};
+$("joinRoom").onclick=()=>{role="player";const p=saveProfile();socket.emit("player:join",{code:$("roomCode").value.trim().toUpperCase(),name:p.name,avatar:p.avatar,playerKey:getPlayerKey()})};
 $("copyCode").onclick=async()=>{try{await navigator.clipboard.writeText(room);toast("ოთახის კოდი დაკოპირდა!")}catch{toast("კოდი: "+room)}};
 socket.on("host:created",d=>{room=d.code;hostKey=d.hostKey;setHostResume();enterGame(d.room)});
 socket.on("host:resumed",d=>{role="host";enterGame(d.room)});
@@ -38,7 +40,7 @@ function render(data){
   }else{
     const me=data.players.find(p=>p.id===playerId);
     $("playerLeaderboard").innerHTML=ranked.length?ranked.map((p,i)=>leaderboardRow(p,i,p.id===playerId,rankById.get(p.id))).join(""):`<p class="muted">მოთამაშეები ჯერ არ არიან.</p>`;
-    if(me){const rank=rankById.get(playerId);$("myScore").textContent=me.score+" ქულა";$("myRank").textContent=rank?`შენი ადგილი: #${rank}`:"რეიტინგი —";renderPowerups(me,data.phase)}
+    if(me){const rank=rankById.get(playerId);$("myScore").textContent=me.score+" ქულა";$("myRank").textContent=rank?`შენი ადგილი: #${rank}`:"რეიტინგი —";$("coinBalance").textContent=Number(me.coins||0).toLocaleString("ka-GE");renderPowerups(me,data.phase)}
   }
 }
 function leaderboardRow(p,index,isMe,rank){
