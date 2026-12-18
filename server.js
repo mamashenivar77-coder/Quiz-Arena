@@ -35,9 +35,17 @@ function getPlayerAccount(playerKey) {
     savePlayerAccounts();
   }
   if (!account.inventory) account.inventory = { half: 0, double: 0, shield: 0, steal: 0 };
+  for (const type of Object.keys(SHOP_ITEMS)) account.inventory[type] = Math.max(0, Number(account.inventory[type]) || 0);
+  account.coins = Math.max(0, Number(account.coins) || 0);
   return account;
 }
 const sampleQuestions = require("./questionBank");
+const SHOP_ITEMS = {
+  half: { price: 30, name: "50/50" },
+  double: { price: 50, name: "Double Points" },
+  shield: { price: 40, name: "Shield" },
+  steal: { price: 60, name: "Steal Points" }
+};
 
 function code(){ return crypto.randomBytes(3).toString("hex").toUpperCase(); }
 function pub(room){
@@ -96,9 +104,20 @@ io.on("connection", socket=>{
     const idx=available[crypto.randomInt(available.length)];
     startQuestion(room,idx,timeLimit);
   });
+  socket.on("shop:buy", ({type})=>{
+    const room=rooms.get(socket.data.room), p=room?.players.get(socket.data.playerId);
+    const item=SHOP_ITEMS[type];
+    if(!room||!p||!p.online||!item) return;
+    if(p.account.coins < item.price){socket.emit("shop:result",{ok:false,message:"მონეტები არ გყოფნის ამ ნივთის შესაძენად."});return;}
+    p.account.coins -= item.price;
+    p.account.inventory[type] = (Number(p.account.inventory[type])||0) + 1;
+    savePlayerAccounts();
+    socket.emit("shop:result",{ok:true,message:`${item.name} დაემატა შენს ინვენტარს!`});
+    emitRoom(room);
+  });
   socket.on("player:powerup", ({type})=>{
     const room=rooms.get(socket.data.room), p=room?.players.get(socket.data.playerId);
-    if(!room||!p||!p.online||!['half','double','shield','steal'].includes(type)||p.powerupsUsed.has(type)) return;
+    if(!room||!p||!p.online||!SHOP_ITEMS[type]||Number(p.account.inventory[type]||0)<1||p.powerupsUsed.has(type)) return;
     if(type==='half'||type==='double'){
       if(room.phase!=="question"||room.current===null||p.answers.has(room.current)) return;
       const q=room.questions[room.current];
@@ -106,25 +125,36 @@ io.on("connection", socket=>{
         const wrong=q.a.map((_,i)=>i).filter(i=>i!==q.correct);
         for(let i=wrong.length-1;i>0;i--){const j=crypto.randomInt(i+1);[wrong[i],wrong[j]]=[wrong[j],wrong[i]];}
         p.powerupsUsed.add(type);
+        p.account.inventory[type]--;
+        savePlayerAccounts();
         socket.emit("powerup:half",{eliminated:wrong.slice(0,Math.floor(q.a.length/2))});
       }else{
         p.powerupsUsed.add(type); p.doubleQuestion=room.current;
+        p.account.inventory[type]--;
+        savePlayerAccounts();
         socket.emit("powerup:activated",{type,message:"Double Points გააქტიურდა ამ კითხვაზე!"});
       }
       emitRoom(room); return;
     }
     if(type==='shield'){
+      if(p.shield) return;
       p.powerupsUsed.add(type); p.shield=true;
+      p.account.inventory[type]--;
+      savePlayerAccounts();
       socket.emit("powerup:activated",{type,message:"Shield გააქტიურდა — დაცული ხარ ქულების მოპარვისგან!"});
       emitRoom(room); return;
     }
     if(type==='steal'){
       if(room.phase==='question' && p.answers.has(room.current)) return;
       const target=[...room.players.values()].filter(x=>x.id!==p.id&&x.score>=10).sort((a,b)=>b.score-a.score)[0];
+      if(!target){socket.emit("powerup:result",{ok:false,message:"მოსაპარი 10 ქულა ჯერ არავის აქვს. ნივთი არ დახარჯულა."});return;}
+      if(target.shield){target.shield=false;socket.emit("powerup:result",{ok:false,message:"მოთამაშის Shield-მა შენი მოპარვა დაბლოკა. ნივთი არ დახარჯულა."});io.to(target.socketId).emit("powerup:blocked",{message:"Shield-მა 10 ქულის მოპარვისგან დაგიცვა!"});emitRoom(room);return;}
       p.powerupsUsed.add(type);
-      if(!target){socket.emit("powerup:result",{ok:false,message:"მოსაპარი 10 ქულა ჯერ არავის აქვს."});emitRoom(room);return;}
-      if(target.shield){target.shield=false;socket.emit("powerup:result",{ok:false,message:"მოთამაშის Shield-მა შენი მოპარვა დაბლოკა!"});io.to(target.socketId).emit("powerup:blocked",{message:"Shield-მა 10 ქულის მოპარვისგან დაგიცვა!"});}
-      else{target.score-=10;p.score+=10;socket.emit("powerup:result",{ok:true,message:`10 ქულა მოიპარე მოთამაშისგან: ${target.name}!`});io.to(target.socketId).emit("powerup:blocked",{message:`${p.name}-მა 10 ქულა მოგპარა.`});}
+      p.account.inventory[type]--;
+      savePlayerAccounts();
+      target.score-=10;p.score+=10;
+      socket.emit("powerup:result",{ok:true,message:`10 ქულა მოიპარე მოთამაშისგან: ${target.name}!`});
+      io.to(target.socketId).emit("powerup:blocked",{message:`${p.name}-მა 10 ქულა მოგპარა.`});
       emitRoom(room);
     }
   });
@@ -172,7 +202,7 @@ function startQuestion(room,idx,timeLimit){
   const seconds=[10,15,20,30,45,60].includes(Number(timeLimit))?Number(timeLimit):20;
   room.current=idx; room.phase="question"; room.lastResults=null; room.used.add(idx);
   room.timerDuration=seconds; room.questionEndsAt=Date.now()+seconds*1000;
-  for(const p of room.players.values()) p.answers.delete(idx);
+  for(const p of room.players.values()) { p.answers.delete(idx); p.powerupsUsed.clear(); }
   io.to(room.code).emit("question:show",{question:{category:room.questions[idx].category,points:room.questions[idx].points,q:room.questions[idx].q,a:room.questions[idx].a},index:idx,endsAt:room.questionEndsAt,duration:seconds});
   emitRoom(room);
   if(room.timer) clearTimeout(room.timer);

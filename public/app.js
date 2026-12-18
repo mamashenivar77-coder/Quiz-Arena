@@ -40,7 +40,7 @@ function render(data){
   }else{
     const me=data.players.find(p=>p.id===playerId);
     $("playerLeaderboard").innerHTML=ranked.length?ranked.map((p,i)=>leaderboardRow(p,i,p.id===playerId,rankById.get(p.id))).join(""):`<p class="muted">მოთამაშეები ჯერ არ არიან.</p>`;
-    if(me){const rank=rankById.get(playerId);$("myScore").textContent=me.score+" ქულა";$("myRank").textContent=rank?`შენი ადგილი: #${rank}`:"რეიტინგი —";$("coinBalance").textContent=Number(me.coins||0).toLocaleString("ka-GE");renderPowerups(me,data.phase)}
+    if(me){const rank=rankById.get(playerId);$("myScore").textContent=me.score+" ქულა";$("myRank").textContent=rank?`შენი ადგილი: #${rank}`:"რეიტინგი —";$("coinBalance").textContent=Number(me.coins||0).toLocaleString("ka-GE");renderPowerups(me,data.phase);renderShop(me)}
   }
 }
 function leaderboardRow(p,index,isMe,rank){
@@ -53,18 +53,26 @@ function renderPowerups(me,phase){
   const inQuestion=phase==="question"&&!answered;
   box.classList.toggle("hidden",phase!=="question");
   box.querySelectorAll("[data-power]").forEach(btn=>{
-    const type=btn.dataset.power,used=(me.powerupsUsed||[]).includes(type);
+    const type=btn.dataset.power,used=(me.powerupsUsed||[]).includes(type),stock=Number(me.inventory?.[type]||0);
     const allowed=(type==="half"||type==="double")?inQuestion:(type==="steal"?phase!=="revealed"&&!answered:true);
-    btn.disabled=used||!allowed;
+    btn.disabled=used||stock<1||!allowed;
     btn.classList.toggle("used",used);
     const small=btn.querySelector("small");
-    if(small&&used)small.textContent="გამოყენებულია";
+    if(small)small.textContent=used?"ამ კითხვაზე გამოყენებულია":`მარაგში: ${stock}`;
   });
 }
 function renderBoard(data){const categories=[...new Set(questions.map(q=>q.category))],used=new Set(data.used||[]),levels=[10,20,30,40,50];$("board").innerHTML=categories.map(category=>{const cells=levels.map(points=>{const idx=questions.findIndex(q=>q.category===category&&q.points===points);if(idx<0)return `<button class="tile empty" disabled>—</button>`;const done=used.has(idx);return `<button class="tile ${done?"used":""}" data-q="${idx}" ${done||data.phase==="question"?"disabled":""}>${points}</button>`}).join("");return `<div class="category-column"><div class="category-title">${esc(category)}</div><div class="category-levels">${cells}</div></div>`}).join("");$("board").querySelectorAll("[data-q]").forEach(b=>b.onclick=()=>socket.emit("host:start",{questionId:Number(b.dataset.q),timeLimit:Number($("timeLimit").value)}))}
 function stopCountdown(){if(timerTick){clearInterval(timerTick);timerTick=null;}}
 function startCountdown(){stopCountdown();if(!questionEndsAt)return;const update=()=>{const left=Math.max(0,Math.ceil((questionEndsAt-Date.now())/1000));if(role==="host")$("hostTimer").textContent="დარჩენილია: "+left+" წმ.";else $("playerTimer").textContent="⏱ "+left+" წმ.";if(left<=0)stopCountdown()};update();timerTick=setInterval(update,250)}
 document.querySelectorAll("[data-power]").forEach(b=>b.onclick=()=>{socket.emit("player:powerup",{type:b.dataset.power});b.disabled=true;});
+function renderShop(me){
+  document.querySelectorAll("[data-stock]").forEach(el=>{el.textContent=Number(me.inventory?.[el.dataset.stock]||0)});
+  document.querySelectorAll("[data-buy]").forEach(btn=>{const price={half:30,double:50,shield:40,steal:60}[btn.dataset.buy];btn.disabled=Number(me.coins||0)<price;});
+}
+$("shopToggle").onclick=()=>$("shopPanel").classList.toggle("hidden");
+$("shopClose").onclick=()=>$("shopPanel").classList.add("hidden");
+document.querySelectorAll("[data-buy]").forEach(b=>b.onclick=()=>socket.emit("shop:buy",{type:b.dataset.buy}));
+socket.on("shop:result",d=>toast(d.message));
 $("revealBtn").onclick=()=>socket.emit("host:reveal");$("nextBtn").onclick=()=>socket.emit("host:next");$("randomBtn").onclick=()=>socket.emit("host:random",{timeLimit:Number($("timeLimit").value)});
 socket.on("question:show",d=>{current=d.index;answered=false;eliminatedAnswers=new Set();questionEndsAt=d.endsAt||null;if(role==="player")$("powerups").classList.remove("hidden");startCountdown();$("playerTimer").classList.remove("hidden");$("playerQuestion").textContent=d.question.q;$("playerStatus").textContent="აირჩიე პასუხი. პასუხები დამალული დარჩება რაუნდის გახსნამდე.";$("playerResults").innerHTML="";$("playerAnswers").innerHTML=d.question.a.map((a,i)=>`<button class="answer" data-a="${i}"><b>${String.fromCharCode(65+i)}.</b> ${esc(a)}</button>`).join("");$("playerAnswers").querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>{if(answered)return;answered=true;b.classList.add("selected");socket.emit("player:answer",{answer:Number(b.dataset.a)});$("playerAnswers").querySelectorAll("button").forEach(x=>x.disabled=true);$("playerStatus").textContent="პასუხი მიღებულია. დაელოდე დანარჩენ მოთამაშეებს."})});
 socket.on("powerup:half",d=>{eliminatedAnswers=new Set(d.eliminated||[]);$("playerAnswers").querySelectorAll("[data-a]").forEach(b=>{if(eliminatedAnswers.has(Number(b.dataset.a))){b.disabled=true;b.classList.add("eliminated");b.textContent="— გამორიცხულია";}});toast("50/50 გააქტიურდა!");});

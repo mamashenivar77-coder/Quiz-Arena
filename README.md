@@ -69,3 +69,11 @@ Run with `npm install` then `npm start`; open `http://localhost:3000`.
 - Added the coin balance to the player HUD. Arena rewards and shop purchases are the next implementation stages; new profiles start with 0 coins.
 
 **Hosting note:** On hosting platforms with ephemeral filesystems, attach persistent storage for the `data` directory or move this data to a database before relying on permanent balances. Clearing browser storage or switching devices currently creates a new local player identity; account login/cloud identity is a later upgrade.
+
+
+## v2.7 — Shop and inventory
+- Added a player shop with server-validated purchases: 50/50 (30 coins), Double Points (50), Shield (40), and Steal Points (60).
+- Purchased power-ups are stored in the player's persistent inventory and can be used in normal rooms; the inventory model is shared with the planned Arena mode.
+- Power-up activations consume one inventory item only after a valid activation. An unsuccessful Steal attempt caused by no eligible target or an active Shield does not consume the item.
+- Each power-up type can be used once per question; purchased stock can be used again in later questions.
+- Player coin and inventory data is stored in `data/players.json`. For hosted deployments, use persistent storage or a database; local browser identity is not yet a cross-device login.
