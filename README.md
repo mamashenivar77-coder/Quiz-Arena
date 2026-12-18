@@ -1,3 +1,27 @@
+# QUIZ ARENA v2.8
+
+## v2.8 additions
+- Host Control Center: end match, restart match, pause/resume, skip/reveal current question, change timer, kick players, adjust scores, and close room. All host actions are checked on the server against the room host socket.
+- Every match randomly selects 10 of the 28 question categories. Random Question draws from the selected categories only.
+- A synchronized 5-second category reveal appears before each question; the answer timer starts only after the question appears.
+- Combo scoring: 3 consecutive correct answers award a 1.5x multiplier; 5+ award 2x.
+- Mystery round: 20% chance per question; correct answers earn +50 points and +10 coins.
+- Daily reward: +25 coins once per calendar day per local player identity.
+- Achievements: first game, first win, top-three finish, 3-answer combo, and 500 points.
+- Victory Ceremony shows final placements and coin prizes (100 / 70 / 50). Ties are broken by cumulative answer speed.
+- Existing profiles, inventory, Shop, Power-ups and player coin persistence are retained.
+
+## Run locally
+1. Install Node.js (LTS).
+2. Extract this folder.
+3. Run `npm install`.
+4. Run `npm start`.
+5. Open `http://localhost:3000`.
+
+Player account persistence is stored in `data/players.json` on the server. Back up this file if you need to preserve player coins, inventory and achievements.
+
+---
+
 # QUIZ ARENA — განახლებული ვერსია
 
 ქართული მრავალმოთამაშიანი ვიქტორინის თამაში. წამყვანი ქმნის ოთახს, მოთამაშეები უერთდებიან კოდით, პასუხები დამალულია გახსნამდე, ხოლო სწორი პასუხები ავტომატურად აძლევს ქულებს.
