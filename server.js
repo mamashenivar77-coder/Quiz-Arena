@@ -276,7 +276,7 @@ function setPlayerSessionCookie(res, token) {
   res.setHeader("Set-Cookie", `${PLAYER_SESSION_COOKIE}=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${PLAYER_SESSION_TTL}${(process.env.RENDER || process.env.NODE_ENV === "production") ? "; Secure" : ""}`);
 }
 function publicPlayerSession(session, account) {
-  return { user: { name: account.name || session.name || "მოთამაშე", email: session.email || "" }, profile: { name: account.name || session.name || "მოთამაშე", avatar: account.avatar || "🦊" } };
+  return { user: { name: account.name || session.name || "მოთამაშე", email: session.email || "" }, profile: { name: account.name || session.name || "მოთამაშე", avatar: account.avatar || "🦊", coins: account.coins || 0 } };
 }
 app.get("/api/auth/config", (req, res) => res.json({ googleClientId: process.env.GOOGLE_CLIENT_ID || "" }));
 app.get("/api/auth/me", (req, res) => {
@@ -574,7 +574,7 @@ async function start(){
     console.log("Supabase connected");
   }
   prepareOwner();
-  server.listen(PORT,()=>console.log("Quiz Arena 4.0.0 port",server.address().port));
+  server.listen(PORT,()=>console.log("Quiz Arena 4.0.1 port",server.address().port));
   process.once("SIGTERM",()=>{
     setTimeout(()=>process.exit(1),24000).unref();
     io.close(async()=>{await db?.flush();process.exit(0)});

@@ -1,6 +1,6 @@
 {
   "name": "quiz-arena",
-  "version": "4.0.0",
+  "version": "4.0.1",
   "private": true,
   "description": "QUIZ ARENA multiplayer trivia with Google player sign-in and admin panel",
   "scripts": {
