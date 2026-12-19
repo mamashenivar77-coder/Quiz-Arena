@@ -315,6 +315,7 @@ app.post("/api/auth/logout", (req, res) => {
 });
 
 const sampleQuestions = require("./questionBank");
+require("./cup-api")(app,sampleQuestions,readPlayerSessionCookie,adminFromRequest,()=>playerAccounts,!!db);
 const ALLOWED_AVATARS = new Set(["🦊","🐼","🦁","🐯","🐸","🐵","🐺","🐻","🐨","🐲","🦄","🤖","👑","🥷","🧙","🦸","🧛","🧟","⚽","🏀","🔥","🌟","🐙","🦖"]);
 const SHOP_ITEMS = {
   half: { price: 30, name: "50/50" },
@@ -337,6 +338,7 @@ function pub(room){
 }
 function emitRoom(room){ io.to(room.code).emit("room:update", pub(room)); }
 
+require("./duels")(io,sampleQuestions);
 io.on("connection", socket=>{
   socket.use(([event],next)=>{
     if(db?.status().delayed && ["shop:buy","player:join","host:start","player:powerup","host:restart"].includes(event)){
@@ -572,7 +574,7 @@ async function start(){
     console.log("Supabase connected");
   }
   prepareOwner();
-  server.listen(PORT,()=>console.log("Quiz Arena 2.10.1 port",server.address().port));
+  server.listen(PORT,()=>console.log("Quiz Arena 4.0.0 port",server.address().port));
   process.once("SIGTERM",()=>{
     setTimeout(()=>process.exit(1),24000).unref();
     io.close(async()=>{await db?.flush();process.exit(0)});
