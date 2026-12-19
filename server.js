@@ -17,6 +17,7 @@ const app = express();
 const server = http.createServer(app);
 const io = new Server(server);
 app.use(express.json({ limit: "32kb" }));
+app.get("/admin",(req,res)=>res.sendFile(path.join(__dirname,"public","admin.html")));
 app.use(express.static(path.join(__dirname, "public")));
 
 const rooms = new Map();
@@ -27,11 +28,28 @@ const ADMIN_PERMISSIONS = ["players", "ranked", "questions", "shop", "seasons", 
 let adminAccounts = [];
 const adminSessions = new Map();
 let adminSetupKey = null;
-try {
+const db = require("./storage").connect();
+if (!db) try {
   adminAccounts = JSON.parse(fs.readFileSync(ADMIN_DATA_FILE, "utf8"));
   if (!Array.isArray(adminAccounts)) adminAccounts = [];
 } catch (err) {
   if (err.code !== "ENOENT") console.error("Admin data could not be loaded:", err.message);
+}
+let adminBusy=false;
+async function commitAdmins(res,next,operation){
+  if(adminBusy){res.status(409).json({error:"სცადე ხელახლა"});return false;}
+  adminBusy=true;
+  const previous=adminAccounts;
+  try{
+    if(db)await operation();
+    adminAccounts=next;
+    if(!db)saveAdminAccounts();
+    return true;
+  }catch{
+    adminAccounts=previous;
+    res.status(503).json({error:"ადმინისტრატორის ცვლილება ვერ დადასტურდა"});
+    return false;
+  }finally{adminBusy=false;}
 }
 function saveAdminAccounts() {
   fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -61,12 +79,12 @@ function requireAdmin(permission) {
   };
 }
 function publicAdmin(admin) { return { id: admin.id, username: admin.username, role: admin.role, permissions: admin.permissions || [] }; }
-if (!adminAccounts.some(a => a.role === "owner")) {
+function prepareOwner(){ if (!adminAccounts.some(a => a.role === "owner")) {
   adminSetupKey = crypto.randomBytes(18).toString("hex");
   console.log("\n[QUIZ ARENA ADMIN SETUP] ერთჯერადი Owner setup key:", adminSetupKey, "\nგახსენით /admin და შეიყვანეთ ეს კოდი.\n");
-}
+}}
 app.get("/api/admin/status", (req, res) => res.json({ setupRequired: !adminAccounts.some(a => a.role === "owner"), loggedIn: !!adminFromRequest(req) }));
-app.post("/api/admin/setup", (req, res) => {
+app.post("/api/admin/setup", async (req, res) => {
   if (adminAccounts.some(a => a.role === "owner") || !adminSetupKey) return res.status(409).json({ error: "Owner უკვე შექმნილია." });
   const { setupKey, username, password } = req.body || {};
   const name = safeAdminName(username);
@@ -77,7 +95,7 @@ app.post("/api/admin/setup", (req, res) => {
   if (adminAccounts.some(a => a.username === name)) return res.status(409).json({ error: "ეს მომხმარებლის სახელი უკვე არსებობს." });
   const credentials = hashAdminPassword(password);
   const owner = { id: crypto.randomUUID(), username: name, role: "owner", permissions: [...ADMIN_PERMISSIONS], ...credentials, createdAt: new Date().toISOString() };
-  adminAccounts.push(owner); saveAdminAccounts(); adminSetupKey = null;
+  if(!await commitAdmins(res,[...adminAccounts,owner],()=>db.addAdmin(owner)))return; adminSetupKey = null;
   const token = crypto.randomBytes(32).toString("hex");
   adminSessions.set(token, { admin: publicAdmin(owner), expiresAt: Date.now() + 8 * 60 * 60 * 1000 });
   res.setHeader("Set-Cookie", `qa_admin_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800${process.env.NODE_ENV === "production" ? "; Secure" : ""}`);
@@ -110,32 +128,33 @@ app.get("/api/admin/players", requireAdmin("players"), (req, res) => {
   res.json({ players });
 });
 app.get("/api/admin/admins", requireAdmin("admins"), (req, res) => res.json({ admins: adminAccounts.map(publicAdmin) }));
-app.post("/api/admin/admins", requireAdmin("admins"), (req, res) => {
+app.post("/api/admin/admins", requireAdmin("admins"), async (req, res) => {
   const username = safeAdminName(req.body?.username), password = String(req.body?.password || "");
   const permissions = Array.isArray(req.body?.permissions) ? [...new Set(req.body.permissions.filter(p => ADMIN_PERMISSIONS.includes(p)))] : [];
   if (username.length < 3 || password.length < 12) return res.status(400).json({ error: "მომხმარებლის სახელი მინიმუმ 3, პაროლი მინიმუმ 12 სიმბოლო უნდა იყოს." });
   if (adminAccounts.some(a => a.username === username)) return res.status(409).json({ error: "ეს მომხმარებლის სახელი უკვე არსებობს." });
   const admin = { id: crypto.randomUUID(), username, role: "admin", permissions, ...hashAdminPassword(password), createdAt: new Date().toISOString() };
-  adminAccounts.push(admin); saveAdminAccounts(); res.json({ admin: publicAdmin(admin) });
+  if(!await commitAdmins(res,[...adminAccounts,admin],()=>db.addAdmin(admin)))return; res.json({ admin: publicAdmin(admin) });
 });
-app.delete("/api/admin/admins/:id", requireAdmin("admins"), (req, res) => {
+app.delete("/api/admin/admins/:id", requireAdmin("admins"), async (req, res) => {
   const target = adminAccounts.find(a => a.id === req.params.id);
   if (!target || target.role === "owner") return res.status(400).json({ error: "მთავარი ადმინისტრატორის წაშლა შეუძლებელია." });
-  adminAccounts = adminAccounts.filter(a => a.id !== target.id); saveAdminAccounts();
+  if(!await commitAdmins(res,adminAccounts.filter(a=>a.id!==target.id),()=>db.removeAdmin(target.id)))return;
   for (const [token, session] of adminSessions) if (session.admin.id === target.id) adminSessions.delete(token);
   res.json({ ok: true });
 });
 const DATA_DIR = path.join(__dirname, "data");
 const PLAYER_DATA_FILE = path.join(DATA_DIR, "players.json");
 let playerAccounts = new Map();
-try {
+if (!db) try {
   fs.mkdirSync(DATA_DIR, { recursive: true });
   const saved = JSON.parse(fs.readFileSync(PLAYER_DATA_FILE, "utf8"));
   playerAccounts = new Map(Object.entries(saved));
 } catch (err) {
   if (err.code !== "ENOENT") console.error("Player data could not be loaded:", err.message);
 }
-function savePlayerAccounts() {
+function savePlayerAccounts(keys,match) {
+  if(db)return db.save([...new Set(keys)].map(k=>[k,playerAccounts.get(k)]),match);
   fs.mkdirSync(DATA_DIR, { recursive: true });
   const temp = PLAYER_DATA_FILE + ".tmp";
   fs.writeFileSync(temp, JSON.stringify(Object.fromEntries(playerAccounts), null, 2));
@@ -167,7 +186,7 @@ function getPlayerAccount(playerKey) {
   if (!account) {
     account = { coins: 0, inventory: { half: 0, double: 0, shield: 0, steal: 0 }, arenasPlayed: 0, arenasWon: 0, achievements: [], lastDaily: null, bestCombo: 0, rankedRP: 0, rankedWins: 0, rankedLosses: 0 };
     playerAccounts.set(playerKey, account);
-    savePlayerAccounts();
+
   }
   if (!account.inventory) account.inventory = { half: 0, double: 0, shield: 0, steal: 0 };
   if (!Array.isArray(account.achievements)) account.achievements = [];
@@ -264,7 +283,14 @@ app.post("/api/auth/google", async (req, res) => {
     const account = getPlayerAccount(playerKey);
     if (!account.name || account.name === "მოთამაშე") account.name = String(identity.name || identity.given_name || "მოთამაშე").trim().slice(0, 24);
     if (!account.avatar) account.avatar = "🦊";
-    savePlayerAccounts();
+    if(db?.status().delayed)return res.status(503).json({error:"ბაზა დროებით მიუწვდომელია"});
+    const saving=savePlayerAccounts([playerKey]);
+    if(db){
+      let timer;
+      const saved=await Promise.race([saving.then(()=>true),new Promise(resolve=>{timer=setTimeout(()=>resolve(false),15000)})]);
+      clearTimeout(timer);
+      if(!saved)return res.status(503).json({error:"შენახვა შეფერხდა. სცადე მოგვიანებით."});
+    }
     const session = { playerKey, name: String(identity.name || "მოთამაშე"), email: String(identity.email || "") };
     setPlayerSessionCookie(res, signPlayerSession(playerKey, session.name, session.email));
     res.json(publicPlayerSession(session, account));
@@ -302,6 +328,13 @@ function pub(room){
 function emitRoom(room){ io.to(room.code).emit("room:update", pub(room)); }
 
 io.on("connection", socket=>{
+  socket.use(([event],next)=>{
+    if(db?.status().delayed && ["shop:buy","player:join","host:start","player:powerup","host:restart"].includes(event)){
+      socket.emit("error:message","მონაცემების შენახვა შეფერხდა. სცადე მოგვიანებით.");
+      return;
+    }
+    next();
+  });
   const playerSession = readPlayerSessionCookie(socket.handshake.headers.cookie);
   socket.data.playerKey = playerSession?.playerKey || null;
   socket.on("player:home", ()=>{
@@ -336,12 +369,19 @@ io.on("connection", socket=>{
     if(room.kickedKeys?.has(safeKey)) return socket.emit("error:message","წამყვანმა ამ თამაშიდან გაგაძევა.");
     const id=crypto.randomBytes(6).toString("hex");
     const safeAvatar=typeof avatar === "string" && avatar.startsWith("data:image/") && avatar.length < 700000 ? avatar : (ALLOWED_AVATARS.has(avatar) ? avatar : "🦊");
+    const existing=[...room.players.values()].find(p=>p.playerKey===safeKey);
+    if(existing?.online)return socket.emit("error:message","უკვე ხარ ამ ოთახში.");
     const account=getPlayerAccount(safeKey);
     account.name=clean; account.avatar=safeAvatar;
-    savePlayerAccounts();
+
     const today=new Date().toISOString().slice(0,10);
-    let dailyReward=null; if(account.lastDaily!==today){account.coins+=25;account.lastDaily=today;dailyReward=25;savePlayerAccounts();}
+    let dailyReward=null; if(account.lastDaily!==today){account.coins+=25;account.lastDaily=today;dailyReward=25;}
+    savePlayerAccounts([safeKey]);
     const player={id,playerKey:safeKey,account,name:clean,avatar:safeAvatar,score:0,answers:new Map(),online:true,socketId:socket.id,powerupsUsed:new Set(),doubleQuestion:null,shield:false,combo:0,answerTimeTotal:0,answerCount:0};
+    if(existing){
+      room.players.delete(existing.id);
+      Object.assign(player,existing,{name:clean,avatar:safeAvatar,online:true,socketId:socket.id,id});
+    }
     room.players.set(id,player); socket.join(room.code); socket.data.room=room.code; socket.data.role="player"; socket.data.playerId=id;
     socket.emit("player:joined",{id,room:pub(room),dailyReward}); emitRoom(room);
     if(room.phase==="announcing") socket.emit("topic:announce",{category:room.questions[room.current].category,points:room.questions[room.current].points,startsAt:room.announcementEndsAt,mystery:room.mystery});
@@ -378,7 +418,7 @@ io.on("connection", socket=>{
     if(account.coins < item.price){socket.emit("shop:result",{ok:false,message:"მონეტები არ გყოფნის ამ ნივთის შესაძენად."});return;}
     account.coins -= item.price;
     account.inventory[type] = (Number(account.inventory[type])||0) + 1;
-    savePlayerAccounts();
+    savePlayerAccounts([p?.playerKey || socket.data.homePlayerKey]);
     socket.emit("shop:result",{ok:true,message:`${item.name} დაემატა შენს ინვენტარს!`,coins:account.coins,inventory:{...account.inventory}});
     if(room&&p)emitRoom(room);
   });
@@ -393,12 +433,12 @@ io.on("connection", socket=>{
         for(let i=wrong.length-1;i>0;i--){const j=crypto.randomInt(i+1);[wrong[i],wrong[j]]=[wrong[j],wrong[i]];}
         p.powerupsUsed.add(type);
         p.account.inventory[type]--;
-        savePlayerAccounts();
+        savePlayerAccounts([p.playerKey]);
         socket.emit("powerup:half",{eliminated:wrong.slice(0,Math.floor(q.a.length/2))});
       }else{
         p.powerupsUsed.add(type); p.doubleQuestion=room.current;
         p.account.inventory[type]--;
-        savePlayerAccounts();
+        savePlayerAccounts([p.playerKey]);
         socket.emit("powerup:activated",{type,message:"Double Points გააქტიურდა ამ კითხვაზე!"});
       }
       emitRoom(room); return;
@@ -407,7 +447,7 @@ io.on("connection", socket=>{
       if(p.shield) return;
       p.powerupsUsed.add(type); p.shield=true;
       p.account.inventory[type]--;
-      savePlayerAccounts();
+      savePlayerAccounts([p.playerKey]);
       socket.emit("powerup:activated",{type,message:"Shield გააქტიურდა — დაცული ხარ ქულების მოპარვისგან!"});
       emitRoom(room); return;
     }
@@ -418,7 +458,7 @@ io.on("connection", socket=>{
       if(target.shield){target.shield=false;socket.emit("powerup:result",{ok:false,message:"მოთამაშის Shield-მა შენი მოპარვა დაბლოკა. ნივთი არ დახარჯულა."});io.to(target.socketId).emit("powerup:blocked",{message:"Shield-მა 10 ქულის მოპარვისგან დაგიცვა!"});emitRoom(room);return;}
       p.powerupsUsed.add(type);
       p.account.inventory[type]--;
-      savePlayerAccounts();
+      savePlayerAccounts([p.playerKey]);
       target.score-=10;p.score+=10;
       socket.emit("powerup:result",{ok:true,message:`10 ქულა მოიპარე მოთამაშისგან: ${target.name}!`});
       io.to(target.socketId).emit("powerup:blocked",{message:`${p.name}-მა 10 ქულა მოგპარა.`});
@@ -482,8 +522,12 @@ function startQuestion(room,idx,timeLimit){
   room.announcementTimer=setTimeout(()=>launchQuestion(room),5000);
 }
 function launchQuestion(room){if(room.phase!=="announcing"||room.paused||room.current===null)return;clearRoomTimers(room);room.phase="question";room.announcementEndsAt=null;room.questionStartedAt=Date.now();room.questionEndsAt=room.questionStartedAt+room.timerDuration*1000;const q=room.questions[room.current];io.to(room.code).emit("question:show",{question:{category:q.category,points:q.points,q:q.q,a:q.a},index:room.current,endsAt:room.questionEndsAt,duration:room.timerDuration,mystery:room.mystery});emitRoom(room);room.timer=setTimeout(()=>reveal(room),room.timerDuration*1000);}
-function finishMatch(room){if(room.phase==="finished")return;clearRoomTimers(room);room.paused=false;room.phase="finished";room.questionEndsAt=null;room.announcementEndsAt=null;room.current=null;const ranked=[...room.players.values()].sort((a,b)=>b.score-a.score||((a.answerCount?a.answerTimeTotal/a.answerCount:Infinity)-(b.answerCount?b.answerTimeTotal/b.answerCount:Infinity))||a.name.localeCompare(b.name));ranked.forEach((p,i)=>{p.account.arenasPlayed=(p.account.arenasPlayed||0)+1;const prize=[100,70,50][i]||0;if(prize){p.account.coins+=prize;if(!p.account.achievements.includes("top_three"))p.account.achievements.push("top_three");}if(i===0&&p.score>0){p.account.arenasWon=(p.account.arenasWon||0)+1;if(!p.account.achievements.includes("first_win"))p.account.achievements.push("first_win");}if(!p.account.achievements.includes("played_once"))p.account.achievements.push("played_once");});savePlayerAccounts();room.lastResults=ranked.map((p,i)=>({id:p.id,name:p.name,avatar:p.avatar,score:p.score,place:i+1,coinsAwarded:[100,70,50][i]||0}));io.to(room.code).emit("match:finished",{results:room.lastResults});emitRoom(room);}
-function restartMatch(room){clearRoomTimers(room);room.current=null;room.phase="lobby";room.lastResults=null;room.used=new Set();room.matchCategories=pickCategories(room.questions);room.kickedKeys.clear();room.paused=false;room.mystery=false;for(const p of room.players.values()){p.score=0;p.answers.clear();p.powerupsUsed.clear();p.doubleQuestion=null;p.shield=false;p.combo=0;p.answerTimeTotal=0;p.answerCount=0;}savePlayerAccounts();io.to(room.code).emit("match:restarted",{categories:room.matchCategories});emitRoom(room);}
+function finishMatch(room){if(room.phase==="finished")return;clearRoomTimers(room);room.paused=false;room.phase="finished";room.questionEndsAt=null;room.announcementEndsAt=null;room.current=null;const ranked=[...room.players.values()].sort((a,b)=>b.score-a.score||((a.answerCount?a.answerTimeTotal/a.answerCount:Infinity)-(b.answerCount?b.answerTimeTotal/b.answerCount:Infinity))||a.name.localeCompare(b.name));ranked.forEach((p,i)=>{p.account.arenasPlayed=(p.account.arenasPlayed||0)+1;const prize=[100,70,50][i]||0;if(prize){p.account.coins+=prize;if(!p.account.achievements.includes("top_three"))p.account.achievements.push("top_three");}if(i===0&&p.score>0){p.account.arenasWon=(p.account.arenasWon||0)+1;if(!p.account.achievements.includes("first_win"))p.account.achievements.push("first_win");}if(!p.account.achievements.includes("played_once"))p.account.achievements.push("played_once");});
+  const header={id:crypto.randomUUID(),room_code:room.code,mode:"normal",played_at:new Date().toISOString()};
+  const results=ranked.map((p,i)=>({match_id:header.id,player_key:p.playerKey,score:p.score,placement:i+1,coins_earned:[100,70,50][i]||0,rp_change:0}));
+  savePlayerAccounts(ranked.map(p=>p.playerKey),{header,results});
+  room.lastResults=ranked.map((p,i)=>({id:p.id,name:p.name,avatar:p.avatar,score:p.score,place:i+1,coinsAwarded:[100,70,50][i]||0}));io.to(room.code).emit("match:finished",{results:room.lastResults});emitRoom(room);}
+function restartMatch(room){clearRoomTimers(room);room.current=null;room.phase="lobby";room.lastResults=null;room.used=new Set();room.matchCategories=pickCategories(room.questions);room.kickedKeys.clear();room.paused=false;room.mystery=false;for(const p of room.players.values()){p.score=0;p.answers.clear();p.powerupsUsed.clear();p.doubleQuestion=null;p.shield=false;p.combo=0;p.answerTimeTotal=0;p.answerCount=0;}io.to(room.code).emit("match:restarted",{categories:room.matchCategories});emitRoom(room);}
 function reveal(room){
   if(room.phase!=="question"||room.current===null)return;
   if(room.timer) clearTimeout(room.timer);
@@ -504,9 +548,27 @@ function reveal(room){
     p.doubleQuestion=null;
     results.push({id:p.id,name:p.name,answer:answer??null,correct,earned,score:p.score,doubled,combo:p.combo,comboMultiplier,mystery:room.mystery,unlocked});
   }
-  room.phase="revealed"; room.lastResults=results.sort((a,b)=>b.score-a.score);savePlayerAccounts();
+  room.phase="revealed"; room.lastResults=results.sort((a,b)=>b.score-a.score);savePlayerAccounts([...room.players.values()].map(p=>p.playerKey));
   io.to(room.code).emit("question:result",{correct:q.correct,correctText:q.a[q.correct],points:q.points,results:room.lastResults});
   emitRoom(room);
 }
 const PORT=process.env.PORT||3000;
-server.listen(PORT,()=>console.log(`Quiz Arena running on http://localhost:${PORT}`));
+app.get("/api/storage/status",(req,res)=>res.json(db?.status()||{storage:"local"}));
+async function start(){
+  if(db){
+    const state=await db.load();
+    playerAccounts=state.players;
+    adminAccounts=state.admins;
+    console.log("Supabase connected");
+  }
+  prepareOwner();
+  server.listen(PORT,()=>console.log("Quiz Arena 2.10.0 port",server.address().port));
+  process.once("SIGTERM",()=>{
+    setTimeout(()=>process.exit(1),24000).unref();
+    io.close(async()=>{await db?.flush();process.exit(0)});
+  });
+}
+start().catch(e=>{
+  console.error("Startup failed. Check Supabase configuration and tables.",/^Supabase HTTP \d+$/.test(e.message)?e.message:"");
+  process.exit(1);
+});

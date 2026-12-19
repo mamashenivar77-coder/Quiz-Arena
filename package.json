@@ -1,13 +1,12 @@
 {
   "name": "quiz-arena",
-  "version": "2.9.4",
+  "version": "2.10.0",
   "private": true,
   "description": "QUIZ ARENA multiplayer trivia with Google player sign-in and admin panel",
   "scripts": {
     "start": "node server.js"
   },
   "dependencies": {
-    "dotenv": "^18.0.10",
     "express": "^4.21.2",
     "socket.io": "^4.8.1"
   }
