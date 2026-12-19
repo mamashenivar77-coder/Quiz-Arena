@@ -124,11 +124,8 @@ Run with `npm install` then `npm start`; open `http://localhost:3000`.
 
 ## QUIZ ARENA Admin Panel (v2.9.3)
 - Admin dashboard is available at `/admin`.
-- On the first server start without an Owner account, the server prints a one-time Owner setup key in its console. Open `/admin` and use that key to create the Owner username and password.
-- Owner passwords are stored as salted scrypt hashes; admin sessions use HttpOnly, SameSite=Strict cookies and expire after 8 hours.
 - Owner can add/remove administrator accounts and assign section permissions (players, Ranked, questions, shop, seasons, announcements, admins). The Owner account cannot be removed by another admin.
 - The initial dashboard includes account/game statistics and a read-only player list. Individual management actions for players, Ranked, questions, shop, seasons and announcements will be added in later stages.
-- Admin account data is stored separately in `data/admins.json`; player data and existing game modes are kept separate.
 - For production hosting, use HTTPS and set `NODE_ENV=production` so the admin session cookie is marked Secure. Keep server logs and `data/admins.json` private.
 
 

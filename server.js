@@ -27,7 +27,7 @@ const ADMIN_DATA_FILE = path.join(__dirname, "data", "admins.json");
 const ADMIN_PERMISSIONS = ["players", "ranked", "questions", "shop", "seasons", "announcements", "admins"];
 let adminAccounts = [];
 const adminSessions = new Map();
-let adminSetupKey = null;
+let ownerAccount = null;
 const db = require("./storage").connect();
 if (!db) try {
   adminAccounts = JSON.parse(fs.readFileSync(ADMIN_DATA_FILE, "utf8"));
@@ -79,38 +79,48 @@ function requireAdmin(permission) {
   };
 }
 function publicAdmin(admin) { return { id: admin.id, username: admin.username, role: admin.role, permissions: admin.permissions || [] }; }
-function prepareOwner(){ if (!adminAccounts.some(a => a.role === "owner")) {
-  adminSetupKey = crypto.randomBytes(18).toString("hex");
-  console.log("\n[QUIZ ARENA ADMIN SETUP] ერთჯერადი Owner setup key:", adminSetupKey, "\nგახსენით /admin და შეიყვანეთ ეს კოდი.\n");
-}}
-app.get("/api/admin/status", (req, res) => res.json({ setupRequired: !adminAccounts.some(a => a.role === "owner"), loggedIn: !!adminFromRequest(req) }));
-app.post("/api/admin/setup", async (req, res) => {
-  if (adminAccounts.some(a => a.role === "owner") || !adminSetupKey) return res.status(409).json({ error: "Owner უკვე შექმნილია." });
-  const { setupKey, username, password } = req.body || {};
-  const name = safeAdminName(username);
-  const suppliedSetup = Buffer.from(String(setupKey || ""));
-  const expectedSetup = Buffer.from(adminSetupKey);
-  if (suppliedSetup.length !== expectedSetup.length || !crypto.timingSafeEqual(suppliedSetup, expectedSetup)) return res.status(403).json({ error: "Setup კოდი არასწორია." });
-  if (name.length < 3 || String(password || "").length < 12) return res.status(400).json({ error: "მომხმარებლის სახელი მინიმუმ 3 სიმბოლო, პაროლი კი მინიმუმ 12 სიმბოლო უნდა იყოს." });
-  if (adminAccounts.some(a => a.username === name)) return res.status(409).json({ error: "ეს მომხმარებლის სახელი უკვე არსებობს." });
-  const credentials = hashAdminPassword(password);
-  const owner = { id: crypto.randomUUID(), username: name, role: "owner", permissions: [...ADMIN_PERMISSIONS], ...credentials, createdAt: new Date().toISOString() };
-  if(!await commitAdmins(res,[...adminAccounts,owner],()=>db.addAdmin(owner)))return; adminSetupKey = null;
-  const token = crypto.randomBytes(32).toString("hex");
-  adminSessions.set(token, { admin: publicAdmin(owner), expiresAt: Date.now() + 8 * 60 * 60 * 1000 });
-  res.setHeader("Set-Cookie", `qa_admin_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800${process.env.NODE_ENV === "production" ? "; Secure" : ""}`);
-  res.json({ admin: publicAdmin(owner) });
-});
-app.post("/api/admin/login", (req, res) => {
-  const username = safeAdminName(req.body?.username);
-  const admin = adminAccounts.find(a => a.username === username);
-  const supplied = String(req.body?.password || "");
-  const candidate = crypto.scryptSync(supplied, admin?.salt || "invalid-admin-salt", 64);
-  const expected = Buffer.from(admin?.hash || "0".repeat(128), "hex");
-  if (!admin || expected.length !== candidate.length || !crypto.timingSafeEqual(candidate, expected)) return res.status(401).json({ error: "მომხმარებელი ან პაროლი არასწორია." });
+function prepareOwner(){
+  const password=process.env.ADMIN_PASSWORD || "";
+  if(password.trim().length<16){
+    console.warn("Owner login disabled: set ADMIN_PASSWORD (16+ characters).");
+    return;
+  }
+  ownerAccount={id:"env-owner",username:"Owner",role:"owner",permissions:[...ADMIN_PERMISSIONS],
+    ...hashAdminPassword(password)};
+}
+const attempts=new Map();
+const windowMs=60000;
+setInterval(()=>{
+  for(const [ip,bucket] of attempts)if(bucket.until<=Date.now())attempts.delete(ip);
+},windowMs).unref();
+if(process.env.RENDER)app.set("trust proxy",1);
+app.get("/api/admin/status",(req,res)=>res.set("Cache-Control","no-store").json({
+  setupRequired:!ownerAccount,loggedIn:!!adminFromRequest(req)
+}));
+app.post("/api/admin/login", async (req,res)=>{
+  const ip=req.ip;
+  let bucket=attempts.get(ip);
+  if(!bucket||bucket.until<=Date.now()){
+    bucket={count:0,until:Date.now()+windowMs};
+    attempts.set(ip,bucket);
+  }
+  if(++bucket.count>6)return res.status(429).json({error:"დაელოდე ერთ წუთს და ხელახლა სცადე."});
+  const username=safeAdminName(req.body?.username);
+  const admin=req.body?.username===undefined ? ownerAccount :
+    adminAccounts.find(a=>a.role==="admin" && a.username===username);
+  const supplied=typeof req.body?.password==="string"?req.body.password:"";
+  let candidate;
+  try{
+    candidate=await require("node:util").promisify(crypto.scrypt)(supplied,admin?.salt||"invalid-admin-salt",64);
+  }catch{return res.sendStatus(503)}
+  const expected=Buffer.from(admin?.hash||"0".repeat(128),"hex");
+  if(expected.length!==candidate.length||!crypto.timingSafeEqual(candidate,expected)||!admin||
+     (admin!==ownerAccount&&!adminAccounts.includes(admin)))
+    return res.status(401).json({error:"შესვლა ვერ მოხერხდა. გადაამოწმე მონაცემები."});
+  attempts.delete(ip);
   const token = crypto.randomBytes(32).toString("hex");
   adminSessions.set(token, { admin: publicAdmin(admin), expiresAt: Date.now() + 8 * 60 * 60 * 1000 });
-  res.setHeader("Set-Cookie", `qa_admin_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800${process.env.NODE_ENV === "production" ? "; Secure" : ""}`);
+  res.setHeader("Set-Cookie", `qa_admin_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800${(process.env.RENDER || process.env.NODE_ENV === "production") ? "; Secure" : ""}`);
   res.json({ admin: publicAdmin(admin) });
 });
 app.post("/api/admin/logout", (req, res) => {
@@ -121,18 +131,18 @@ app.post("/api/admin/logout", (req, res) => {
 app.get("/api/admin/me", requireAdmin(), (req, res) => res.json({ admin: publicAdmin(req.admin) }));
 app.get("/api/admin/dashboard", requireAdmin(), (req, res) => {
   const accounts = [...playerAccounts.values()];
-  res.json({ players: accounts.length, coins: accounts.reduce((sum, a) => sum + (Number(a.coins) || 0), 0), games: accounts.reduce((sum, a) => sum + (Number(a.arenasPlayed) || 0), 0), rankedPlayers: accounts.filter(a => (Number(a.arenasPlayed) || 0) >= 5).length, admins: adminAccounts.length });
+  res.json({ players: accounts.length, coins: accounts.reduce((sum, a) => sum + (Number(a.coins) || 0), 0), games: accounts.reduce((sum, a) => sum + (Number(a.arenasPlayed) || 0), 0), rankedPlayers: accounts.filter(a => (Number(a.arenasPlayed) || 0) >= 5).length, admins: adminAccounts.filter(a=>a.role==="admin").length+Number(!!ownerAccount) });
 });
 app.get("/api/admin/players", requireAdmin("players"), (req, res) => {
   const players = [...playerAccounts.entries()].map(([key, a]) => ({ playerKey: key, name: String(a.name || "მოთამაშე"), coins: Number(a.coins) || 0, arenasPlayed: Number(a.arenasPlayed) || 0, rankedRP: Number(a.rankedRP) || 0, rankedLeague: rankedLeagueFor(a.rankedRP), rankedWins: Number(a.rankedWins) || 0, rankedLosses: Number(a.rankedLosses) || 0 }));
   res.json({ players });
 });
-app.get("/api/admin/admins", requireAdmin("admins"), (req, res) => res.json({ admins: adminAccounts.map(publicAdmin) }));
+app.get("/api/admin/admins", requireAdmin("admins"), (req, res) => res.json({ admins: [ownerAccount,...adminAccounts.filter(a=>a.role==="admin")].filter(Boolean).map(publicAdmin) }));
 app.post("/api/admin/admins", requireAdmin("admins"), async (req, res) => {
   const username = safeAdminName(req.body?.username), password = String(req.body?.password || "");
   const permissions = Array.isArray(req.body?.permissions) ? [...new Set(req.body.permissions.filter(p => ADMIN_PERMISSIONS.includes(p)))] : [];
   if (username.length < 3 || password.length < 12) return res.status(400).json({ error: "მომხმარებლის სახელი მინიმუმ 3, პაროლი მინიმუმ 12 სიმბოლო უნდა იყოს." });
-  if (adminAccounts.some(a => a.username === username)) return res.status(409).json({ error: "ეს მომხმარებლის სახელი უკვე არსებობს." });
+  if (username==="owner"||adminAccounts.some(a => a.username === username)) return res.status(409).json({ error: "ეს მომხმარებლის სახელი უკვე არსებობს." });
   const admin = { id: crypto.randomUUID(), username, role: "admin", permissions, ...hashAdminPassword(password), createdAt: new Date().toISOString() };
   if(!await commitAdmins(res,[...adminAccounts,admin],()=>db.addAdmin(admin)))return; res.json({ admin: publicAdmin(admin) });
 });
@@ -263,7 +273,7 @@ function readPlayerSessionCookie(cookieHeader) {
   } catch { return null; }
 }
 function setPlayerSessionCookie(res, token) {
-  res.setHeader("Set-Cookie", `${PLAYER_SESSION_COOKIE}=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${PLAYER_SESSION_TTL}${process.env.NODE_ENV === "production" ? "; Secure" : ""}`);
+  res.setHeader("Set-Cookie", `${PLAYER_SESSION_COOKIE}=${encodeURIComponent(token)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${PLAYER_SESSION_TTL}${(process.env.RENDER || process.env.NODE_ENV === "production") ? "; Secure" : ""}`);
 }
 function publicPlayerSession(session, account) {
   return { user: { name: account.name || session.name || "მოთამაშე", email: session.email || "" }, profile: { name: account.name || session.name || "მოთამაშე", avatar: account.avatar || "🦊" } };
@@ -300,7 +310,7 @@ app.post("/api/auth/google", async (req, res) => {
   }
 });
 app.post("/api/auth/logout", (req, res) => {
-  res.setHeader("Set-Cookie", `${PLAYER_SESSION_COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${process.env.NODE_ENV === "production" ? "; Secure" : ""}`);
+  res.setHeader("Set-Cookie", `${PLAYER_SESSION_COOKIE}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${(process.env.RENDER || process.env.NODE_ENV === "production") ? "; Secure" : ""}`);
   res.json({ ok: true });
 });
 
@@ -562,7 +572,7 @@ async function start(){
     console.log("Supabase connected");
   }
   prepareOwner();
-  server.listen(PORT,()=>console.log("Quiz Arena 2.10.0 port",server.address().port));
+  server.listen(PORT,()=>console.log("Quiz Arena 2.10.1 port",server.address().port));
   process.once("SIGTERM",()=>{
     setTimeout(()=>process.exit(1),24000).unref();
     io.close(async()=>{await db?.flush();process.exit(0)});
