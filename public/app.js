@@ -106,13 +106,13 @@ async function handleGoogleCredential(response){
     const result=await fetch("/api/auth/google",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({credential:response.credential})});
     const data=await result.json();if(!result.ok)throw new Error(data.error||"Google-ით შესვლა ვერ მოხერხდა.");
     authUser=data.user;localStorage.setItem(PROFILE_KEY,JSON.stringify({name:data.profile.name,avatar:data.profile.avatar}));
-    $("playerName").value=data.profile.name||"";profilePhoto=null;if(document.querySelector(`.avatar-option[data-avatar="${CSS.escape(data.profile.avatar||"🦊")}"]`))$("avatarChoice").value=data.profile.avatar;updateProfilePreview();
+    $("playerName").value=data.profile.name||"";profilePhoto=data.profile.avatar?.startsWith("data:image/")?data.profile.avatar:null;if(document.querySelector(`.avatar-option[data-avatar="${CSS.escape(data.profile.avatar||"🦊")}"]`))$("avatarChoice").value=data.profile.avatar;updateProfilePreview();
     renderAuthState();socket.disconnect();socket.connect();toast("Google ანგარიშით წარმატებით შეხვედით!");
   }catch(error){toast(error.message||"ავტორიზაცია ვერ მოხერხდა.");}
 }
 async function restoreGoogleSession(){
   try{const response=await fetch("/api/auth/config");const config=await response.json();googleClientId=config.googleClientId||"";}catch{}
-  try{const response=await fetch("/api/auth/me");if(response.ok){const data=await response.json();authUser=data.user;$("playerName").value=data.profile.name||"";if(document.querySelector(`.avatar-option[data-avatar="${CSS.escape(data.profile.avatar||"🦊")}"]`))$("avatarChoice").value=data.profile.avatar;updateProfilePreview();socket.emit("player:home");}}
+  try{const response=await fetch("/api/auth/me");if(response.ok){const data=await response.json();authUser=data.user;profilePhoto=data.profile.avatar?.startsWith("data:image/")?data.profile.avatar:null;$("playerName").value=data.profile.name||"";if(document.querySelector(`.avatar-option[data-avatar="${CSS.escape(data.profile.avatar||"🦊")}"]`))$("avatarChoice").value=data.profile.avatar;updateProfilePreview();socket.emit("player:home");}}
   catch{}
   renderAuthState();
 }
@@ -172,3 +172,13 @@ socket.on("error:message",toast);
 socket.on("connect",()=>{socket.emit("player:home");if(role==="host"&&room&&hostKey)socket.emit("host:resume",{code:room,hostKey})});
 // შენახული წამყვანის სესიის აღდგენა ახალი გვერდის გახსნის შემდეგაც.
 (function resumeSavedHost(){const last=localStorage.getItem("qa_last_host");const match=last?"qa_host_"+last:Object.keys(localStorage).find(k=>k.startsWith("qa_host_"));if(match){const code=match.slice("qa_host_".length),key=localStorage.getItem(match);if(code&&key){role="host";room=code;hostKey=key;socket.emit("host:resume",{code,hostKey:key})}}})();
+
+let shopOpened=false;
+function revealRequestedShop(){
+ if(location.hash!=='#shop'||shopOpened||!authUser||currentView()!=='home')return;
+ shopOpened=true;
+ requestAnimationFrame(()=>$('shop').scrollIntoView({block:'start'}));
+}
+socket.on('player:homeAccount',revealRequestedShop);
+new MutationObserver(revealRequestedShop).observe($('homeAccount'),{attributes:true,attributeFilter:['class']});
+revealRequestedShop();

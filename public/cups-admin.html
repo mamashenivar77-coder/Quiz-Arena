@@ -1,0 +1,15 @@
+<!doctype html><html lang="ka"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ტურნირების მართვა</title><link rel="stylesheet" href="/eclipse.css"></head>
+<body><main class="wrap hub"><div class="row"><a href="/admin">← ადმინისტრაცია</a><a href="/?cups=solo">არენა ↗</a></div>
+<h1>ტურნირების მართვა</h1><p id="status" role="status">მოწმდება წვდომა…</p>
+<form class="panel" hidden id="create"><h2>ახალი ტურნირი</h2><div class="cols">
+<label>სახელი<input name="name" required maxlength="60"></label><label>ფორმატი<select name="type"><option value="solo">სოლო</option><option value="team">გუნდური</option></select></label>
+<label>ლიგა<select name="league"><option>Open</option><option>School</option><option>University</option><option>Champions</option></select></label>
+<label>სპონსორი<input name="sponsor" maxlength="36"></label>
+<label>ხანგრძლივობა<select id="preset"><option value="">ინდივიდუალური</option><option value="1">დღიური · 24 საათი</option><option value="7">კვირის თასი</option><option value="month">ერთი თვე</option><option value="3">ფინალი · 3 დღე</option></select></label><div></div>
+<label>რეგისტრაციის გახსნა<input type="datetime-local" name="start" required></label><label>დასრულება<input type="datetime-local" name="end" required></label></div>
+<p>დრო შენი მოწყობილობის მიხედვითაა. ვადის გასვლისას დაუსრულებელი ბადე დაიხურება. დაწყებას ხელით ადასტურებ.</p>
+<label class="check"><input name="official" type="checkbox">ოფიციალური · დადასტურება, ტესტი და 6 მონაწილე. გამორთული — მეგობრული თასი 4 მონაწილით.</label>
+<small>პრიზები საინფორმაციოა. ჩარიცხვა არ ხდება.</small>
+<label>I ადგილი<input name="one" maxlength="70"></label><label>II ადგილი<input name="two" maxlength="70"></label><label>III ადგილი<input name="three" maxlength="70"></label>
+<button class="btn primary">გამოქვეყნება</button></form>
+<button class="btn" id="refresh">განახლება</button><div id="events"></div></main><script src="/cups-admin.js"></script></body></html>

@@ -153,3 +153,10 @@ body:after{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;opac
 
 /* Google account sign-in */
 .auth-panel{margin:18px 0;padding:24px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}.auth-panel h3{margin:0}.auth-panel .muted{flex-basis:100%;margin:0}.google-signin-button{min-height:44px}.auth-account{width:100%;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.035)}.auth-account>div{display:grid;gap:4px}.auth-account small{color:var(--muted);overflow-wrap:anywhere}.auth-account.hidden{display:none!important}
+body{background:linear-gradient(#070b14ba,#060912 90vh),url('/art/fox.webp') center top/auto 75vh no-repeat fixed,#060912}
+:root{--accent:#ff8d42}
+#home .arena-visual,#home .hero-foot{display:none}
+#home{background:linear-gradient(100deg,#080f1cf5,#0c1020a8),url('/art/fox.webp') center/cover}
+#home h1 span,.brand span{background:none;color:#ff903e;-webkit-text-fill-color:#ff903e}
+.primary{background:linear-gradient(110deg,#ffae56,#ff7225);color:#140e09}
+body:has(#game:not(.hidden)) :is(#authPanel,#rankedHome,.site-header){display:none}

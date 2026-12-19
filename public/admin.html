@@ -11,13 +11,17 @@
   <main class="admin-shell">
     <header class="admin-header"><a class="brand" href="/">QUIZ <span>ARENA</span></a><span class="secure-label">🔒 SECURE ADMIN AREA</span></header>
     <section id="authView" class="auth-card">
-      <div class="eyebrow">CONTROL CENTER</div><h1 id="authTitle">ადმინისტრატორის შესვლა</h1><p id="authDescription">შედი შენი ადმინისტრატორის ანგარიშით.</p>
-      <form id="loginForm" class="auth-form"><label>მომხმარებლის სახელი<input id="loginUsername" autocomplete="username" required maxlength="24"></label><label>პაროლი<input id="loginPassword" type="password" autocomplete="current-password" required></label><button class="primary">შესვლა →</button></form>
-      <form id="setupForm" class="auth-form hidden"><label>ერთჯერადი Setup კოდი<input id="setupKey" autocomplete="off" required></label><label>Owner მომხმარებლის სახელი<input id="ownerUsername" autocomplete="username" required minlength="3" maxlength="24"></label><label>ძლიერი პაროლი (მინ. 12 სიმბოლო)<input id="ownerPassword" type="password" autocomplete="new-password" required minlength="12"></label><button class="primary">მთავარი ადმინისტრატორის შექმნა →</button></form>
+      <div class="eyebrow">QUIZ ARENA</div>
+      <h1 id="authTitle">მართვის პანელი</h1>
+      <form id="loginForm" class="auth-form" method="post" action="/api/admin/login">
+        <label>პაროლი<input id="loginPassword" type="password" autocomplete="current-password" required></label>
+        <button class="primary">შესვლა →</button>
+      </form>
+      <a id="staffLink" class="back-link" href="/admin?staff=1">გუნდის წევრის შესვლა</a>
       <p id="authMessage" class="message" role="status"></p><a href="/" class="back-link">← მთავარ გვერდზე დაბრუნება</a>
     </section>
     <section id="dashboardView" class="hidden">
-      <div class="welcome-row"><div><div class="eyebrow">ADMINISTRATOR DASHBOARD</div><h1>მართვის პანელი</h1><p id="adminWelcome">მოგესალმები.</p></div><button id="logoutBtn" class="secondary">გასვლა</button></div>
+      <div class="welcome-row"><div><div class="eyebrow">ADMINISTRATOR DASHBOARD</div><h1>მართვის პანელი</h1><p id="adminWelcome">მოგესალმები.</p></div><a href="/cups-admin.html" class="secondary" id="manageCups">ტურნირები</a><button id="logoutBtn" class="secondary">გასვლა</button></div>
       <div class="stat-grid"><article class="stat-card"><small>მოთამაშეები</small><b id="statPlayers">—</b></article><article class="stat-card"><small>მონეტები მიმოქცევაში</small><b id="statCoins">—</b></article><article class="stat-card"><small>ჩატარებული თამაშები</small><b id="statGames">—</b></article><article class="stat-card"><small>Ranked-ზე გახსნილი</small><b id="statRanked">—</b></article></div>
       <nav class="admin-tabs"><button class="tab active" data-tab="overview">მიმოხილვა</button><button class="tab" data-tab="players">მოთამაშეები</button><button class="tab" data-tab="admins">ადმინისტრატორები</button></nav>
       <section id="tab-overview" class="admin-panel"><h2>ადმინისტრატორის უფლებები</h2><p class="muted">თითოეულ ადმინისტრატორს მხოლოდ მინიჭებული სექციების მართვა შეეძლება. Owner-ს სრული წვდომა აქვს.</p><div id="permissionSummary" class="permission-summary"></div><p class="muted small-note">ეს არის ადმინისტრირების პირველი ეტაპი: ავტორიზაცია, როლები, უფლებები, მოთამაშეთა სია და საერთო სტატისტიკა. მართვის დამატებითი მოქმედებები ეტაპობრივად დაემატება.</p></section>
@@ -26,5 +30,5 @@
       <p id="dashboardMessage" class="message" role="status"></p>
     </section>
   </main>
-  <script src="/admin.js?v=1"></script>
+  <script src="/admin.js?v=400"></script>
 </body></html>
